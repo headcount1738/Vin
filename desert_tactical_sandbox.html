@@ -1,0 +1,4430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Desert Tactical Sandbox — Northern City Expansion</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      border-radius: 0px !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #cfa970;
+      font-family: 'Inter', sans-serif;
+      cursor: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Suroi.io / Project Zomboid sharp 90-degree dark tactical panels (zero shadows) */
+    .suroi-panel {
+      background: rgba(16, 18, 20, 0.92);
+      border: 2px solid #090a0b;
+    }
+    .suroi-slot-active {
+      background: rgba(235, 168, 52, 0.25);
+      border: 2px solid #f59e0b;
+    }
+    .suroi-slot-inactive {
+      background: rgba(14, 16, 18, 0.86);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+    }
+    .pz-window {
+      background: rgba(17, 20, 24, 0.97);
+      border: 2px solid #050607;
+      cursor: default;
+    }
+    .pz-header {
+      background: #232830;
+      border-bottom: 2px solid #090a0b;
+    }
+    .pz-row {
+      background: rgba(28, 32, 39, 0.88);
+      border: 1px solid #0d0f12;
+    }
+    .pz-row:hover {
+      background: rgba(52, 60, 72, 0.95);
+      border-color: #f59e0b;
+    }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #111317; }
+    ::-webkit-scrollbar-thumb { background: #3f4754; }
+  </style>
+</head>
+<body class="relative text-white">
+
+  <!-- Main Game Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Top-Left Suroi-Styled Latitude Tier, Raider Count & Controls -->
+  <div class="fixed top-3 left-3 z-20 flex flex-col gap-1.5 pointer-events-auto">
+    <div class="suroi-panel px-3 py-1.5 flex flex-wrap items-center gap-2.5">
+      <span id="hudZoneDot" class="w-2.5 h-2.5 bg-emerald-400 inline-block"></span>
+      <span id="hudZoneName" class="text-[11px] font-extrabold tracking-widest uppercase text-emerald-300 font-mono-tech">TIER 1: SOUTH OUTSKIRTS</span>
+      <span class="text-white/20">|</span>
+      <span id="hudCompassText" class="text-[11px] font-mono-tech font-bold text-slate-300">DIST TO CITY: 6650m N</span>
+      <span class="text-white/20">|</span>
+      <span id="hudRaiderCount" class="text-[11px] font-mono-tech font-bold text-rose-400">RAIDERS: 0</span>
+    </div>
+
+    <div class="suroi-panel px-3 py-1 flex items-center gap-2.5 w-fit">
+      <button id="btnSpawnRaider" class="text-[11px] font-mono-tech font-extrabold text-amber-300 hover:text-amber-200 cursor-pointer">
+        [N] +RAIDER
+      </button>
+      <span class="text-white/20">|</span>
+      <button id="btnAudio" class="text-[11px] font-mono-tech font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer">
+        SFX: ON
+      </button>
+      <span class="text-white/20">|</span>
+      <span id="hudSurvivalAlert" class="text-[10px] font-mono-tech font-extrabold text-slate-400 uppercase">VITALS NOMINAL</span>
+    </div>
+  </div>
+
+  <!-- Top-Right Keybinds & Tall South-to-North Radar Map -->
+  <div class="fixed top-3 right-3 z-20 flex flex-col items-end gap-2 pointer-events-none">
+    <div class="suroi-panel px-3 py-1.5 hidden xl:flex items-center gap-2 text-[10px] text-slate-300 font-mono-tech">
+      <span><strong class="text-white">WASD</strong> MOVE</span>
+      <span class="text-white/20">|</span>
+      <span><strong class="text-white">SHIFT</strong> SPRINT</span>
+      <span class="text-white/20">|</span>
+      <span><strong class="text-white">1-3</strong> SLOT</span>
+      <span class="text-white/20">|</span>
+      <span><strong class="text-white">R</strong> RELOAD</span>
+      <span class="text-white/20">|</span>
+      <span><strong class="text-white">E</strong> CRATE/LOOT</span>
+      <span class="text-white/20">|</span>
+      <span><strong class="text-amber-300">TAB</strong> INV</span>
+      <span class="text-white/20">|</span>
+      <span><strong class="text-emerald-300">H/J/K</strong> MED/H2O/FOOD</span>
+    </div>
+    <!-- Compact Sharp Radar Canvas (Proportional to 7200x9600 Map) -->
+    <div class="suroi-panel p-1 relative">
+      <div class="text-[9px] font-mono-tech font-black text-center text-amber-300 bg-black/80 py-0.5 border-b border-black tracking-widest">
+        ▲ N (TIER 4 CITY)
+      </div>
+      <canvas id="radarCanvas" width="126" height="168"></canvas>
+      <div class="text-[9px] font-mono-tech font-bold text-center text-emerald-400 bg-black/80 py-0.5 border-t border-black tracking-widest">
+        ▼ S (SPAWN)
+      </div>
+    </div>
+  </div>
+
+  <!-- Ground / Crate / Backpack Proximity Prompt -->
+  <div id="pickupPrompt" class="fixed bottom-44 left-1/2 -translate-x-1/2 z-20 opacity-0 transition-opacity duration-100 suroi-panel px-3.5 py-1.5 border-amber-400 pointer-events-none">
+    <span id="pickupPromptText" class="text-xs font-mono-tech font-extrabold text-amber-300 uppercase">[E] OPEN CRATE</span>
+  </div>
+
+  <!-- Bottom-Center Suroi.io Styled Sharp HUD (Ammo, Fire Mode, Hunger, Thirst, Stamina & Health) -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 w-[94%] max-w-[420px] pointer-events-none">
+
+    <!-- Reload / Status Banner -->
+    <div id="reloadBanner" class="opacity-0 transition-opacity duration-100 suroi-panel px-4 py-1 flex items-center gap-2.5 border-amber-400">
+      <span class="w-2 h-2 bg-[#00ff33] inline-block"></span>
+      <span id="reloadPhaseText" class="text-xs font-extrabold tracking-wider uppercase text-amber-300 font-mono-tech">RELOADING</span>
+      <span id="reloadTimerText" class="text-xs font-mono-tech text-slate-200">2.1s</span>
+    </div>
+
+    <!-- Main Ammo Counter & Fire Mode Badge -->
+    <div class="flex items-end justify-between w-full">
+      <div class="suroi-panel px-3 py-1.5 flex items-center gap-2 pointer-events-auto cursor-pointer" id="hudFireModeBadge">
+        <div class="flex flex-col">
+          <span class="text-[9px] font-extrabold uppercase tracking-widest text-slate-400">MODE [B]</span>
+          <div class="flex items-center gap-1 mt-0.5">
+            <span id="badgeAuto" class="px-1.5 py-0.5 text-[10px] font-mono-tech font-extrabold bg-amber-500 text-slate-950">SEMI</span>
+            <span id="badgeSemi" class="px-1.5 py-0.5 text-[10px] font-mono-tech font-bold bg-white/10 text-slate-400">SAFE</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="hudAmmoBox" class="suroi-panel px-4 py-1.5 flex items-baseline gap-2">
+        <span id="hudMagAmmo" class="font-mono-tech text-3xl font-extrabold tracking-tight text-white">8</span>
+        <span class="text-slate-500 font-bold text-lg">/</span>
+        <span id="hudReserveAmmo" class="font-mono-tech text-base font-bold text-slate-300">48</span>
+        <span id="hudCaliberBadge" class="ml-1 px-1.5 py-0.5 bg-amber-500/20 border border-amber-400/50 text-[10px] font-mono-tech font-bold text-amber-300">.45</span>
+      </div>
+    </div>
+
+    <!-- Survival Vitals & Health Bars -->
+    <div class="w-full flex flex-col gap-1.5 suroi-panel p-2">
+      <!-- Hunger & Thirst Dual Split Row -->
+      <div class="grid grid-cols-2 gap-1.5">
+        <div class="relative h-4 bg-black/85 border border-black flex items-center overflow-hidden">
+          <div id="hudHungerBar" class="h-full bg-orange-500 transition-all duration-150" style="width: 85%;"></div>
+          <div class="absolute inset-0 flex items-center justify-between px-1.5">
+            <span class="text-[9px] font-mono-tech font-black text-white">HUNGER [K]</span>
+            <span id="hudHungerText" class="text-[9px] font-mono-tech font-extrabold text-white">85%</span>
+          </div>
+        </div>
+        <div class="relative h-4 bg-black/85 border border-black flex items-center overflow-hidden">
+          <div id="hudThirstBar" class="h-full bg-sky-500 transition-all duration-150" style="width: 85%;"></div>
+          <div class="absolute inset-0 flex items-center justify-between px-1.5">
+            <span class="text-[9px] font-mono-tech font-black text-white">THIRST [J]</span>
+            <span id="hudThirstText" class="text-[9px] font-mono-tech font-extrabold text-white">85%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stamina / Adrenaline Bar -->
+      <div class="w-full h-2 bg-black/85 overflow-hidden border border-black">
+        <div id="hudStaminaBar" class="h-full bg-amber-400 transition-all duration-100" style="width: 100%;"></div>
+      </div>
+
+      <!-- Health & Armor Bar -->
+      <div class="relative w-full h-6 bg-black/90 overflow-hidden border border-black flex items-center">
+        <div id="hudHealthBar" class="h-full bg-emerald-500 transition-all duration-150" style="width: 100%;"></div>
+        <div class="absolute inset-0 flex items-center justify-between px-2.5">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-extrabold tracking-wider uppercase text-white">HP</span>
+            <span id="hudArmorBadge" class="hidden px-1.5 py-0.2 bg-sky-600 text-[9px] font-mono-tech font-black text-white">ARMOR 0</span>
+          </div>
+          <span id="hudHealthText" class="font-mono-tech text-xs font-extrabold text-white">100</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom-Right Suroi.io Vertical Weapon Stack -->
+  <div class="fixed bottom-3 right-3 z-20 flex flex-col gap-1.5 w-52 pointer-events-auto">
+    <div id="slotCard0" class="suroi-slot-active px-2.5 py-1.5 flex items-center justify-between cursor-pointer">
+      <div class="flex items-center gap-2">
+        <span class="w-4 h-4 bg-amber-400 text-slate-950 font-mono-tech text-[10px] font-black flex items-center justify-center">1</span>
+        <div class="flex flex-col">
+          <span id="slotName0" class="text-xs font-black tracking-wide text-white">M1911</span>
+          <span id="slotSub0" class="text-[9px] font-mono-tech text-amber-300">.45 ACP</span>
+        </div>
+      </div>
+      <div id="slotIcon0" class="w-16 h-6 flex items-center justify-end text-amber-100"></div>
+    </div>
+
+    <div id="slotCard1" class="suroi-slot-inactive px-2.5 py-1.5 flex items-center justify-between cursor-pointer">
+      <div class="flex items-center gap-2">
+        <span class="w-4 h-4 bg-white/15 text-slate-300 font-mono-tech text-[10px] font-black flex items-center justify-center">2</span>
+        <div class="flex flex-col">
+          <span id="slotName1" class="text-xs font-black tracking-wide text-slate-300">EMPTY</span>
+          <span id="slotSub1" class="text-[9px] font-mono-tech text-slate-400">PRIMARY</span>
+        </div>
+      </div>
+      <div id="slotIcon1" class="w-16 h-6 flex items-center justify-end text-slate-300"></div>
+    </div>
+
+    <div id="slotCard2" class="suroi-slot-inactive px-2.5 py-1.5 flex items-center justify-between cursor-pointer">
+      <div class="flex items-center gap-2">
+        <span class="w-4 h-4 bg-white/15 text-slate-300 font-mono-tech text-[10px] font-black flex items-center justify-center">3</span>
+        <div class="flex flex-col">
+          <span class="text-xs font-black tracking-wide text-slate-300">FISTS</span>
+          <span class="text-[9px] font-mono-tech text-slate-400">MELEE</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1">
+        <span class="w-3 h-3 bg-[#f3c697] border border-stone-900 inline-block"></span>
+        <span class="w-3 h-3 bg-[#f3c697] border border-stone-900 inline-block"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROJECT ZOMBOID-STYLE DUAL-PANE INVENTORY, CRATE & BACKPACK LOOT MODAL ([TAB] / [E]) -->
+  <div id="pzInventoryOverlay" class="fixed inset-0 z-40 hidden bg-black/60 flex items-center justify-center p-3 pointer-events-auto">
+    <div class="pz-window w-full max-w-4xl h-[80vh] max-h-[640px] flex flex-col">
+      <!-- Top Window Title Bar -->
+      <div class="pz-header px-3 py-2 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <span class="px-1.5 py-0.5 bg-amber-500 text-black font-mono-tech text-[11px] font-black">PZ-GEAR</span>
+          <span class="text-xs font-extrabold tracking-wider uppercase text-slate-200 font-mono-tech">TACTICAL INVENTORY, CRATES & SUPPLIES</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-mono-tech text-slate-400 hidden sm:inline">[TAB / ESC] CLOSE</span>
+          <button id="btnClosePZ" class="px-2.5 py-0.5 bg-rose-700 hover:bg-rose-600 text-white font-mono-tech text-xs font-black border border-black cursor-pointer">X</button>
+        </div>
+      </div>
+
+      <!-- Dual-Pane Body -->
+      <div class="grid grid-cols-1 md:grid-cols-2 flex-1 overflow-hidden">
+        <!-- LEFT PANE: PLAYER INVENTORY & EQUIPPED SLOTS -->
+        <div class="flex flex-col border-b-2 md:border-b-0 md:border-r-2 border-black overflow-hidden">
+          <div class="bg-[#1b1f26] px-3 py-1.5 border-b border-black flex items-center justify-between">
+            <span class="text-xs font-extrabold tracking-wider uppercase text-amber-300 font-mono-tech">PLAYER INVENTORY</span>
+            <span id="pzWeightText" class="text-xs font-mono-tech font-bold text-slate-300">0.0 / 28.0 kg</span>
+          </div>
+
+          <div class="w-full h-2 bg-black border-b border-black">
+            <div id="pzWeightBar" class="h-full bg-amber-400" style="width: 25%;"></div>
+          </div>
+
+          <!-- Equipped Weapons Summary Strip -->
+          <div class="bg-[#14171c] p-2 border-b border-black grid grid-cols-2 gap-2">
+            <div class="pz-row px-2 py-1 flex items-center justify-between">
+              <div class="truncate pr-1">
+                <div class="text-[9px] font-mono-tech text-slate-400">SLOT 1 [SIDEARM]</div>
+                <div id="pzEquipped0" class="text-xs font-extrabold text-white truncate">M1911 (8/8)</div>
+              </div>
+              <button id="btnUnequip0" class="px-1.5 py-0.5 bg-slate-700 hover:bg-amber-600 text-[10px] font-mono-tech font-bold text-white cursor-pointer">STOW</button>
+            </div>
+            <div class="pz-row px-2 py-1 flex items-center justify-between">
+              <div class="truncate pr-1">
+                <div class="text-[9px] font-mono-tech text-slate-400">SLOT 2 [PRIMARY]</div>
+                <div id="pzEquipped1" class="text-xs font-extrabold text-slate-400 truncate">EMPTY</div>
+              </div>
+              <button id="btnUnequip1" class="px-1.5 py-0.5 bg-slate-700 hover:bg-amber-600 text-[10px] font-mono-tech font-bold text-white cursor-pointer">STOW</button>
+            </div>
+          </div>
+
+          <div class="bg-[#181b20] px-3 py-1 border-b border-black grid grid-cols-12 text-[10px] font-mono-tech font-bold text-slate-400">
+            <span class="col-span-5">ITEM</span>
+            <span class="col-span-4">EFFECT / DETAIL</span>
+            <span class="col-span-3 text-right">ACTION</span>
+          </div>
+
+          <div id="pzPlayerList" class="flex-1 overflow-y-auto p-1.5 flex flex-col gap-1"></div>
+        </div>
+
+        <!-- RIGHT PANE: LOOT CRATES, BACKPACKS & VICINITY FLOOR -->
+        <div class="flex flex-col overflow-hidden">
+          <div class="bg-[#1b1f26] px-3 py-1.5 border-b border-black flex items-center justify-between">
+            <span id="pzContainerTitle" class="text-xs font-extrabold tracking-wider uppercase text-emerald-400 font-mono-tech">VICINITY FLOOR</span>
+            <button id="btnTakeAll" class="px-2.5 py-0.5 bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-mono-tech font-extrabold border border-black cursor-pointer">
+              TAKE ALL &lt;&lt;
+            </button>
+          </div>
+
+          <div id="pzContainerTabs" class="bg-[#14171c] px-2 py-1 border-b border-black flex items-center gap-1.5 overflow-x-auto"></div>
+
+          <div class="bg-[#181b20] px-3 py-1 border-b border-black grid grid-cols-12 text-[10px] font-mono-tech font-bold text-slate-400">
+            <span class="col-span-6">LOOT ITEM</span>
+            <span class="col-span-3">DETAIL</span>
+            <span class="col-span-3 text-right">TRANSFER</span>
+          </div>
+
+          <div id="pzLootList" class="flex-1 overflow-y-auto p-1.5 flex flex-col gap-1"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile / Touch Virtual Controls -->
+  <div id="touchControls" class="fixed inset-0 z-10 pointer-events-none hidden">
+    <div id="touchMoveZone" class="absolute bottom-28 left-4 w-32 h-32 border-2 border-black/60 bg-black/25 pointer-events-auto flex items-center justify-center">
+      <div id="touchMoveKnob" class="w-12 h-12 bg-white/30 border border-black"></div>
+    </div>
+    <div class="absolute bottom-28 right-4 flex flex-col gap-2 pointer-events-auto">
+      <button id="touchLootBtn" class="w-14 h-12 suroi-panel border-2 border-emerald-400 font-extrabold text-[10px] text-emerald-300">LOOT [E]</button>
+      <button id="touchReloadBtn" class="w-14 h-12 suroi-panel border-2 border-amber-400 font-extrabold text-[10px] text-amber-300">RELOAD</button>
+      <button id="touchFireBtn" class="w-16 h-16 bg-rose-600/85 border-2 border-black font-black text-xs text-white">FIRE</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * DESERT TACTICAL SANDBOX — NORTHERN CITY & SURVIVAL EXPANSION
+     * ============================================================================
+     */
+
+    // ==========================================================================
+    // 1. PROCEDURAL WEB AUDIO SYNTHESIZER (ZERO EXTERNAL ASSETS)
+    // ==========================================================================
+    class TacticalAudio {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      }
+      toggle() {
+        this.enabled = !this.enabled;
+        return this.enabled;
+      }
+      playGunshot(weaponId = 'm16a1', distanceAtten = 1.0) {
+        if (!this.enabled || distanceAtten <= 0.04) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const gainScale = Math.min(1, distanceAtten);
+
+        if (weaponId === 'rpg7') {
+          // Rocket launcher whoosh + low propellant thump
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+          gain.gain.setValueAtTime(0.42 * gainScale, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.31);
+          return;
+        }
+
+        const isPistol = weaponId === 'm1911' || weaponId === 'mp5';
+        const isHeavy = weaponId === 'm24' || weaponId === 'rem870' || weaponId === 'ak47';
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = isHeavy ? 'sawtooth' : 'triangle';
+        const startFreq = weaponId === 'mp5' ? 240 : isPistol ? 185 : isHeavy ? 155 : 215;
+        const dur = isHeavy ? 0.16 : isPistol ? 0.08 : 0.12;
+
+        osc.frequency.setValueAtTime(startFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(32, now + dur);
+
+        gain.gain.setValueAtTime((isHeavy ? 0.38 : isPistol ? 0.25 : 0.32) * gainScale, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.02);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.03);
+
+        // Filtered noise burst for propellant blast
+        const bufferSize = Math.floor(this.ctx.sampleRate * (isHeavy ? 0.18 : 0.11));
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.32));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(isHeavy ? 820 : isPistol ? 1250 : 1380, now);
+        filter.Q.value = 0.85;
+
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime((isHeavy ? 0.36 : 0.28) * gainScale, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + (isHeavy ? 0.17 : 0.11));
+
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+      playExplosion(distanceAtten = 1.0) {
+        if (!this.enabled || distanceAtten <= 0.03) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const gScale = Math.min(1, distanceAtten);
+
+        // Sub-bass shockwave boom
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(115, now);
+        osc.frequency.exponentialRampToValueAtTime(22, now + 0.55);
+        gain.gain.setValueAtTime(0.55 * gScale, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.60);
+
+        // Roaring debris rumble
+        const bufferSize = Math.floor(this.ctx.sampleRate * 0.62);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(680, now);
+        filter.frequency.exponentialRampToValueAtTime(140, now + 0.58);
+
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.48 * gScale, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.60);
+
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+      playDryFire() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(920, now);
+        osc.frequency.exponentialRampToValueAtTime(320, now + 0.03);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.04);
+      }
+      playShellClink() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(3600 + Math.random() * 900, now);
+        gain.gain.setValueAtTime(0.035, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.035);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.04);
+      }
+      playReloadStage(stage) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        if (stage === 'magOut') {
+          osc.frequency.setValueAtTime(420, now);
+          osc.frequency.exponentialRampToValueAtTime(190, now + 0.06);
+        } else if (stage === 'magIn') {
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(560, now + 0.07);
+        } else if (stage === 'consume') {
+          osc.frequency.setValueAtTime(380, now);
+          osc.frequency.exponentialRampToValueAtTime(640, now + 0.09);
+        } else if (stage === 'equip') {
+          osc.frequency.setValueAtTime(340, now);
+          osc.frequency.exponentialRampToValueAtTime(520, now + 0.055);
+        } else {
+          osc.frequency.setValueAtTime(680, now);
+          osc.frequency.exponentialRampToValueAtTime(980, now + 0.05);
+        }
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      }
+      playThrowWhoosh() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(280, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.12);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.14);
+      }
+      playImpact(type) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        if (type === 'metal') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(1850 + Math.random() * 500, now);
+          osc.frequency.exponentialRampToValueAtTime(740, now + 0.09);
+          gain.gain.setValueAtTime(0.12, now);
+        } else if (type === 'glass') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(2600, now);
+          osc.frequency.exponentialRampToValueAtTime(1200, now + 0.06);
+          gain.gain.setValueAtTime(0.10, now);
+        } else {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.exponentialRampToValueAtTime(55, now + 0.06);
+          gain.gain.setValueAtTime(0.12, now);
+        }
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.095);
+      }
+    }
+
+    const sfx = new TacticalAudio();
+    document.getElementById('btnAudio').addEventListener('click', () => {
+      const on = sfx.toggle();
+      const btn = document.getElementById('btnAudio');
+      btn.textContent = on ? 'SFX: ON' : 'SFX: OFF';
+      btn.className = on
+        ? 'text-[11px] font-mono-tech font-bold text-emerald-400 hover:text-emerald-300 cursor-pointer'
+        : 'text-[11px] font-mono-tech font-bold text-rose-400 hover:text-rose-300 cursor-pointer';
+    });
+
+    // ==========================================================================
+    // 2. MATERIAL DEFINITIONS & EXPANDED 8-WEAPON ARSENAL (INCLUDING RPG-7)
+    // ==========================================================================
+    const MATERIALS = {
+      glass: {
+        name: 'GLASS',
+        penetrationFactor: 0.92,
+        deflection: 0.015,
+        fill: 'rgba(165, 226, 245, 0.52)',
+        stroke: '#1e293b',
+        particleColor: '#bae6fd',
+        sparkColor: '#ffffff'
+      },
+      wood: {
+        name: 'TIMBER',
+        penetrationFactor: 0.65,
+        deflection: 0.055,
+        fill: '#9a6636',
+        stroke: '#3b210c',
+        particleColor: '#c98e55',
+        sparkColor: '#fde68a'
+      },
+      metal: {
+        name: 'SHEET STEEL',
+        penetrationFactor: 0.34,
+        deflection: 0.11,
+        fill: '#707984',
+        stroke: '#1c2127',
+        particleColor: '#cbd5e1',
+        sparkColor: '#fb923c'
+      },
+      concrete: {
+        name: 'REINFORCED STONE',
+        penetrationFactor: 0.0,
+        deflection: 0,
+        fill: '#8f887d',
+        stroke: '#2d2a26',
+        particleColor: '#cbb595',
+        sparkColor: '#f59e0b'
+      }
+    };
+
+    const WEAPON_TEMPLATES = {
+      m1911: {
+        id: 'm1911',
+        name: 'M1911',
+        subtitle: '.45 ACP Pistol',
+        slotPref: 0,
+        tier: 1,
+        caliber: '.45',
+        weight: 1.1,
+        magSize: 8,
+        fireModes: ['SEMI'],
+        rpm: 460,
+        baseDamage: 28,
+        pellets: 1,
+        bulletSpeed: 1950,
+        baseSpread: 0.014,
+        moveSpreadMult: 0.025,
+        bloomPerShot: 0.018,
+        maxBloom: 0.075,
+        reloadDuration: 1.40,
+        equipDuration: 0.22,
+        barrelLength: 48,
+        ejectForward: 26,
+        ejectRight: 5,
+        throwDamage: 48
+      },
+      mp5: {
+        id: 'mp5',
+        name: 'MP5A3',
+        subtitle: '9mm Tactical SMG',
+        slotPref: 1,
+        tier: 1,
+        caliber: '9mm',
+        weight: 2.6,
+        magSize: 30,
+        fireModes: ['AUTO', 'SEMI'],
+        rpm: 840,
+        baseDamage: 24,
+        pellets: 1,
+        bulletSpeed: 2100,
+        baseSpread: 0.022,
+        moveSpreadMult: 0.032,
+        bloomPerShot: 0.012,
+        maxBloom: 0.085,
+        reloadDuration: 1.75,
+        equipDuration: 0.26,
+        barrelLength: 64,
+        ejectForward: 28,
+        ejectRight: 7,
+        throwDamage: 54
+      },
+      rem870: {
+        id: 'rem870',
+        name: 'REM-870',
+        subtitle: '12g Pump Shotgun',
+        slotPref: 1,
+        tier: 2,
+        caliber: '12g',
+        weight: 3.3,
+        magSize: 6,
+        fireModes: ['SEMI'],
+        rpm: 95,
+        baseDamage: 18, // x7 pellets = 126 close-range burst
+        pellets: 7,
+        bulletSpeed: 1750,
+        baseSpread: 0.125,
+        moveSpreadMult: 0.045,
+        bloomPerShot: 0.035,
+        maxBloom: 0.16,
+        reloadDuration: 2.25,
+        equipDuration: 0.32,
+        barrelLength: 78,
+        ejectForward: 32,
+        ejectRight: 7,
+        throwDamage: 65
+      },
+      m16a1: {
+        id: 'm16a1',
+        name: 'M16A1',
+        subtitle: '5.56mm Rifle',
+        slotPref: 1,
+        tier: 2,
+        caliber: '5.56',
+        weight: 3.4,
+        magSize: 30,
+        fireModes: ['AUTO', 'SEMI'],
+        rpm: 750,
+        baseDamage: 34,
+        pellets: 1,
+        bulletSpeed: 2450,
+        baseSpread: 0.016,
+        moveSpreadMult: 0.042,
+        bloomPerShot: 0.015,
+        maxBloom: 0.095,
+        reloadDuration: 2.10,
+        equipDuration: 0.30,
+        barrelLength: 82,
+        ejectForward: 30,
+        ejectRight: 8,
+        throwDamage: 62
+      },
+      ak47: {
+        id: 'ak47',
+        name: 'AK-47',
+        subtitle: '7.62mm Assault Rifle',
+        slotPref: 1,
+        tier: 3,
+        caliber: '7.62',
+        weight: 3.8,
+        magSize: 30,
+        fireModes: ['AUTO', 'SEMI'],
+        rpm: 620,
+        baseDamage: 42,
+        pellets: 1,
+        bulletSpeed: 2350,
+        baseSpread: 0.020,
+        moveSpreadMult: 0.048,
+        bloomPerShot: 0.019,
+        maxBloom: 0.11,
+        reloadDuration: 2.20,
+        equipDuration: 0.32,
+        barrelLength: 80,
+        ejectForward: 30,
+        ejectRight: 8,
+        throwDamage: 68
+      },
+      m24: {
+        id: 'm24',
+        name: 'M24 SWS',
+        subtitle: '7.62mm Sniper Rifle',
+        slotPref: 1,
+        tier: 3,
+        caliber: '7.62',
+        weight: 4.4,
+        magSize: 5,
+        fireModes: ['SEMI'],
+        rpm: 65,
+        baseDamage: 96,
+        pellets: 1,
+        bulletSpeed: 3150,
+        baseSpread: 0.003,
+        moveSpreadMult: 0.065,
+        bloomPerShot: 0.04,
+        maxBloom: 0.10,
+        reloadDuration: 2.40,
+        equipDuration: 0.38,
+        barrelLength: 94,
+        ejectForward: 28,
+        ejectRight: 7,
+        throwDamage: 72
+      },
+      m249: {
+        id: 'm249',
+        name: 'M249 SAW',
+        subtitle: '5.56mm Squad LMG',
+        slotPref: 1,
+        tier: 4,
+        caliber: '5.56',
+        weight: 6.2,
+        magSize: 100,
+        fireModes: ['AUTO'],
+        rpm: 820,
+        baseDamage: 33,
+        pellets: 1,
+        bulletSpeed: 2500,
+        baseSpread: 0.028,
+        moveSpreadMult: 0.060,
+        bloomPerShot: 0.008,
+        maxBloom: 0.105,
+        reloadDuration: 3.10,
+        equipDuration: 0.45,
+        barrelLength: 86,
+        ejectForward: 32,
+        ejectRight: 9,
+        throwDamage: 85
+      },
+      rpg7: {
+        id: 'rpg7',
+        name: 'RPG-7',
+        subtitle: '40mm Wall-Breacher',
+        slotPref: 1,
+        tier: 3,
+        caliber: 'PG-7V',
+        weight: 5.5,
+        magSize: 1,
+        fireModes: ['SEMI'],
+        rpm: 45,
+        baseDamage: 220,
+        pellets: 1,
+        isRocket: true,
+        bulletSpeed: 1280,
+        baseSpread: 0.015,
+        moveSpreadMult: 0.045,
+        bloomPerShot: 0.02,
+        maxBloom: 0.06,
+        reloadDuration: 2.35,
+        equipDuration: 0.42,
+        barrelLength: 92,
+        ejectForward: 0,
+        ejectRight: 0,
+        throwDamage: 80
+      }
+    };
+
+    let uidCounter = 1;
+    function nextUid() {
+      return 'itm_' + (uidCounter++);
+    }
+
+    function createWeaponInstance(templateId, initialAmmo = null) {
+      const tpl = WEAPON_TEMPLATES[templateId];
+      return {
+        uid: nextUid(),
+        category: 'weapon',
+        id: tpl.id,
+        name: tpl.name,
+        subtitle: tpl.subtitle,
+        slotPref: tpl.slotPref,
+        tier: tpl.tier,
+        caliber: tpl.caliber,
+        weight: tpl.weight,
+        magSize: tpl.magSize,
+        ammo: initialAmmo !== null ? initialAmmo : tpl.magSize,
+        fireMode: tpl.fireModes[0],
+        fireModes: [...tpl.fireModes],
+        rpm: tpl.rpm,
+        fireCooldown: 0,
+        baseDamage: tpl.baseDamage,
+        pellets: tpl.pellets || 1,
+        isRocket: !!tpl.isRocket,
+        bulletSpeed: tpl.bulletSpeed,
+        baseSpread: tpl.baseSpread,
+        moveSpreadMult: tpl.moveSpreadMult,
+        bloomPerShot: tpl.bloomPerShot,
+        bloom: 0,
+        maxBloom: tpl.maxBloom,
+        recoilOffset: 0,
+        slideOffset: 0,
+        muzzleFlashTimer: 0,
+        barrelLength: tpl.barrelLength,
+        ejectForward: tpl.ejectForward,
+        ejectRight: tpl.ejectRight,
+        throwDamage: tpl.throwDamage,
+
+        // Procedural Reload & Equip State
+        isReloading: false,
+        reloadTimer: 0,
+        reloadDuration: tpl.reloadDuration,
+        magDetached: false,
+        magInserted: true,
+        boltSlapped: false,
+        heldMagVisible: false,
+        equipTimer: 0,
+        equipDuration: tpl.equipDuration
+      };
+    }
+
+    function createInventoryItem(type, count = 1) {
+      const catalog = {
+        ammo_45: { category: 'ammo', id: 'ammo_45', caliber: '.45', name: '.45 ACP Box', unitWeight: 0.015 },
+        ammo_9mm: { category: 'ammo', id: 'ammo_9mm', caliber: '9mm', name: '9mm Parabellum Box', unitWeight: 0.011 },
+        ammo_12g: { category: 'ammo', id: 'ammo_12g', caliber: '12g', name: '12-Gauge Buckshot', unitWeight: 0.035 },
+        ammo_556: { category: 'ammo', id: 'ammo_556', caliber: '5.56', name: '5.56mm NATO Box', unitWeight: 0.012 },
+        ammo_762: { category: 'ammo', id: 'ammo_762', caliber: '7.62', name: '7.62mm Soviet Box', unitWeight: 0.016 },
+        ammo_rpg: { category: 'ammo', id: 'ammo_rpg', caliber: 'PG-7V', name: 'PG-7V Rocket Warhead', unitWeight: 1.45 },
+
+        bandage: { category: 'med', id: 'bandage', name: 'Field Bandage', unitWeight: 0.25, heal: 30, thirst: 0, hunger: 0, stamina: 0 },
+        medkit: { category: 'med', id: 'medkit', name: 'Military Trauma Kit', unitWeight: 0.75, heal: 65, thirst: 0, hunger: 0, stamina: 15 },
+        vest: { category: 'gear', id: 'vest', name: 'Kevlar Vest Plate', unitWeight: 2.0, armor: 40 },
+
+        water: { category: 'drink', id: 'water', name: 'Purified Canteen', unitWeight: 0.55, heal: 5, thirst: 42, hunger: 0, stamina: 12 },
+        soda: { category: 'drink', id: 'soda', name: 'Desert Cola Can', unitWeight: 0.35, heal: 0, thirst: 28, hunger: 4, stamina: 22 },
+        beans: { category: 'food', id: 'beans', name: 'Canned Baked Beans', unitWeight: 0.45, heal: 8, thirst: 6, hunger: 40, stamina: 10 },
+        mre: { category: 'food', id: 'mre', name: 'Military MRE Ration', unitWeight: 0.65, heal: 15, thirst: 12, hunger: 62, stamina: 25 }
+      };
+      const def = catalog[type];
+      if (!def) return null;
+      return { uid: nextUid(), ...def, count };
+    }
+
+    // ==========================================================================
+    // 3. CANVAS, MASSIVE EXPANDED WORLD (7200 x 9600) & LATITUDE TIERS
+    // ==========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const radarCanvas = document.getElementById('radarCanvas');
+    const radarCtx = radarCanvas.getContext('2d');
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const WORLD = {
+      width: 7200,
+      height: 9600,
+      halfW: 3600,
+      halfH: 4800,
+      chunkSize: 800,
+      gridSize: 80,
+      cityStartY: -2200 // Everything North of y = -2200 is the Giant Raider City!
+    };
+
+    /**
+     * Determines Loot & Danger Tier based on Y latitude:
+     * South (y > 2200) -> Tier 1: Outskirts
+     * South-Central (0 < y <= 2200) -> Tier 2: Dusty Towns
+     * North-Central (-2200 < y <= 0) -> Tier 3: Military Suburbs
+     * Far North (y <= -2200) -> Tier 4: Northern Raider Citadel (Giant City)
+     */
+    function getZoneTierAtY(y) {
+      if (y <= -2200) {
+        return { tier: 4, name: 'TIER 4: NORTHERN RAIDER CITY', color: '#f43f5e', badgeClass: 'text-rose-400', dotClass: 'bg-rose-500' };
+      } else if (y <= 0) {
+        return { tier: 3, name: 'TIER 3: INDUSTRIAL SUBURBS', color: '#f59e0b', badgeClass: 'text-amber-300', dotClass: 'bg-amber-400' };
+      } else if (y <= 2200) {
+        return { tier: 2, name: 'TIER 2: DUSTY TOWNS', color: '#38bdf8', badgeClass: 'text-sky-300', dotClass: 'bg-sky-400' };
+      } else {
+        return { tier: 1, name: 'TIER 1: SOUTH OUTSKIRTS', color: '#34d399', badgeClass: 'text-emerald-300', dotClass: 'bg-emerald-400' };
+      }
+    }
+
+    const input = {
+      keys: {},
+      mouseX: width / 2,
+      mouseY: height / 2,
+      mouseDown: false,
+      justPressed: false
+    };
+
+    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+      document.getElementById('touchControls').classList.remove('hidden');
+    }
+
+    // ==========================================================================
+    // 4. PLAYER, SURVIVAL VITALS (THIRST/HUNGER) & INVENTORY SYSTEM
+    // ==========================================================================
+    const SPAWN_POS = { x: 0, y: 4250 }; // Far South starter outpost
+
+    const player = {
+      x: SPAWN_POS.x,
+      y: SPAWN_POS.y,
+      vx: 0,
+      vy: 0,
+      radius: 24,
+      angle: -Math.PI / 2, // Facing North toward the city!
+      speed: 275,
+      hp: 100,
+      maxHp: 100,
+      armor: 0,
+      stamina: 100,
+      hunger: 88,
+      thirst: 88,
+      skinColor: '#f4c694',
+      outlineColor: '#1a1917',
+      handRadius: 8.5,
+      stepDistAccum: 0,
+      nextFootLeft: true,
+
+      slots: [
+        createWeaponInstance('m1911', 8),
+        null,
+        null
+      ],
+      activeSlot: 0,
+      fistsEquipTimer: 0,
+      punchTimer: 0,
+      punchSide: 1,
+
+      maxCarryWeight: 28.0,
+      inventory: [
+        createInventoryItem('ammo_45', 32),
+        createInventoryItem('water', 1),
+        createInventoryItem('beans', 1),
+        createInventoryItem('bandage', 2)
+      ]
+    };
+
+    function getActiveWeapon() {
+      if (player.activeSlot === 2) return null;
+      return player.slots[player.activeSlot];
+    }
+
+    function getReserveAmmoCount(caliber) {
+      let total = 0;
+      for (const item of player.inventory) {
+        if (item.category === 'ammo' && item.caliber === caliber) {
+          total += item.count;
+        }
+      }
+      return total;
+    }
+
+    function consumeReserveAmmo(caliber, amountNeeded) {
+      let remaining = amountNeeded;
+      for (let i = player.inventory.length - 1; i >= 0 && remaining > 0; i--) {
+        const item = player.inventory[i];
+        if (item.category === 'ammo' && item.caliber === caliber) {
+          const take = Math.min(item.count, remaining);
+          item.count -= take;
+          remaining -= take;
+          if (item.count <= 0) {
+            player.inventory.splice(i, 1);
+          }
+        }
+      }
+      return amountNeeded - remaining;
+    }
+
+    function addItemToPlayerInventory(item) {
+      if (!item) return;
+      if (item.category !== 'weapon' && item.category !== 'gear') {
+        const existing = player.inventory.find(i => i.id === item.id);
+        if (existing) {
+          existing.count += item.count;
+          return;
+        }
+      }
+      player.inventory.push(item);
+    }
+
+    function getPlayerTotalWeight() {
+      let total = 0;
+      for (const w of player.slots) {
+        if (w) total += w.weight;
+      }
+      for (const item of player.inventory) {
+        if (item.category === 'weapon') total += item.weight;
+        else total += (item.count || 1) * (item.unitWeight || 0.2);
+      }
+      return total;
+    }
+
+    // World Entities & Pools
+    let walls = [];
+    let houses = [];
+    let lootCrates = [];
+    let raiders = [];
+    let backpacks = [];
+    let droppedWeapons = [];
+    let bullets = [];
+    let rockets = [];
+    let scorchMarks = [];
+    let shellCasings = [];
+    let thrownMags = [];
+    let footprints = [];
+    let particles = [];
+    let floatingTexts = [];
+    let bulletHoles = [];
+    let terrainChunks = new Map();
+
+    let isPZOpen = false;
+    let selectedLootContainerId = 'floor';
+
+    const camera = {
+      x: SPAWN_POS.x,
+      y: SPAWN_POS.y,
+      shakeX: 0,
+      shakeY: 0,
+      shakeIntensity: 0
+    };
+
+    function addScreenShake(amount) {
+      camera.shakeIntensity = Math.min(camera.shakeIntensity + amount, 18);
+    }
+
+    // ==========================================================================
+    // 5. CHUNKED OFFSCREEN DESERT + NORTHERN URBAN TERRAIN CACHE
+    // ==========================================================================
+    function getTerrainChunk(cx, cy) {
+      const key = `${cx},${cy}`;
+      if (terrainChunks.has(key)) return terrainChunks.get(key);
+
+      const cs = WORLD.chunkSize;
+      const off = document.createElement('canvas');
+      off.width = cs;
+      off.height = cs;
+      const octx = off.getContext('2d');
+
+      const worldX0 = cx * cs;
+      const worldY0 = cy * cs;
+      const isCityChunk = (worldY0 + cs) <= WORLD.cityStartY;
+      const isTransitionChunk = worldY0 < WORLD.cityStartY && (worldY0 + cs) > WORLD.cityStartY;
+
+      // Base warm golden-ochre desert sand
+      octx.fillStyle = '#d8ba88';
+      octx.fillRect(0, 0, cs, cs);
+
+      // Deterministic PRNG per chunk
+      let seed = Math.abs((cx * 73856093) ^ (cy * 19349663) ^ 42197) + 1;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+
+      // Wind-swept dune waves & desert scrub on sand areas
+      octx.strokeStyle = 'rgba(176, 136, 80, 0.24)';
+      octx.lineWidth = 2;
+      octx.beginPath();
+      for (let wy = 40; wy < cs; wy += 80) {
+        for (let wx = 10; wx < cs - 80; wx += 190) {
+          octx.moveTo(wx, wy);
+          octx.quadraticCurveTo(wx + 45, wy - 7, wx + 90, wy);
+          octx.quadraticCurveTo(wx + 135, wy + 7, wx + 165, wy);
+        }
+      }
+      octx.stroke();
+
+      for (let i = 0; i < 32; i++) {
+        const lx = rand() * cs;
+        const ly = rand() * cs;
+        const wy = worldY0 + ly;
+        if (wy < WORLD.cityStartY - 20) continue; // Keep city concrete clean
+
+        const roll = rand();
+        octx.save();
+        octx.translate(lx, ly);
+        octx.rotate(rand() * Math.PI * 2);
+        if (roll < 0.45) {
+          octx.fillStyle = 'rgba(232, 208, 166, 0.45)';
+          octx.fillRect(-30, -8, 60 + rand() * 35, 16);
+        } else if (roll < 0.85) {
+          const r = 2.5 + rand() * 4;
+          octx.fillStyle = rand() > 0.5 ? '#b38d58' : '#9c7847';
+          octx.strokeStyle = 'rgba(65, 48, 25, 0.45)';
+          octx.lineWidth = 1;
+          octx.fillRect(-r, -r * 0.7, r * 2, r * 1.4);
+          octx.strokeRect(-r, -r * 0.7, r * 2, r * 1.4);
+        } else {
+          const r = 7 + rand() * 6;
+          octx.fillStyle = '#7c8248';
+          octx.strokeStyle = '#3f4421';
+          octx.lineWidth = 1.4;
+          octx.beginPath();
+          octx.arc(0, 0, r, 0, Math.PI * 2);
+          octx.fill();
+          octx.stroke();
+        }
+        octx.restore();
+      }
+
+      // Main South-to-North Desert Highway (x = -120 to +120) leading straight into the Northern City
+      if (worldX0 <= 160 && worldX0 + cs >= -160) {
+        const roadLeft = -115 - worldX0;
+        const roadTop = Math.max(0, WORLD.cityStartY - worldY0);
+        if (roadTop < cs) {
+          octx.fillStyle = '#474c54';
+          octx.fillRect(roadLeft, roadTop, 230, cs - roadTop);
+          octx.strokeStyle = '#1f2328';
+          octx.lineWidth = 4;
+          octx.strokeRect(roadLeft, roadTop, 230, cs - roadTop);
+
+          // Dashed yellow highway center line
+          octx.strokeStyle = '#f59e0b';
+          octx.lineWidth = 4;
+          octx.setLineDash([28, 24]);
+          octx.beginPath();
+          octx.moveTo(-worldX0, roadTop);
+          octx.lineTo(-worldX0, cs);
+          octx.stroke();
+          octx.setLineDash([]);
+        }
+      }
+
+      // Northern Giant City Urban Concrete & Asphalt Road Grid (y <= -2200)
+      if (isCityChunk || isTransitionChunk) {
+        const cityBottomLocal = Math.min(cs, WORLD.cityStartY - worldY0);
+        if (cityBottomLocal > 0) {
+          // City concrete sidewalk plaza base
+          octx.fillStyle = '#8b9199';
+          octx.fillRect(0, 0, cs, cityBottomLocal);
+
+          // Sidewalk expansion tile grid
+          octx.strokeStyle = 'rgba(30, 35, 42, 0.22)';
+          octx.lineWidth = 1.5;
+          octx.beginPath();
+          for (let gx = 0; gx <= cs; gx += 80) {
+            octx.moveTo(gx, 0);
+            octx.lineTo(gx, cityBottomLocal);
+          }
+          for (let gy = 0; gy <= cityBottomLocal; gy += 80) {
+            octx.moveTo(0, gy);
+            octx.lineTo(cs, gy);
+          }
+          octx.stroke();
+
+          // City avenues every 800 units (aligned with chunk boundaries)
+          const roadW = 190;
+          // North-South Asphalt Avenues on chunk left edge
+          octx.fillStyle = '#363b42';
+          octx.fillRect(0, 0, roadW, cityBottomLocal);
+          octx.strokeStyle = '#181b20';
+          octx.lineWidth = 3;
+          octx.strokeRect(0, 0, roadW, cityBottomLocal);
+
+          // East-West Asphalt Boulevards on chunk top edge
+          if (cityBottomLocal >= roadW) {
+            octx.fillStyle = '#363b42';
+            octx.fillRect(0, 0, cs, roadW);
+            octx.strokeRect(0, 0, cs, roadW);
+          }
+
+          // Road lane markings
+          octx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+          octx.lineWidth = 3;
+          octx.setLineDash([24, 20]);
+          octx.beginPath();
+          octx.moveTo(roadW / 2, 0);
+          octx.lineTo(roadW / 2, cityBottomLocal);
+          if (cityBottomLocal >= roadW) {
+            octx.moveTo(0, roadW / 2);
+            octx.lineTo(cs, roadW / 2);
+          }
+          octx.stroke();
+          octx.setLineDash([]);
+        }
+      }
+
+      terrainChunks.set(key, { canvas: off, x: worldX0, y: worldY0 });
+      return terrainChunks.get(key);
+    }
+
+    // ==========================================================================
+    // 6. LOOT CRATE GENERATOR (TIERED BY NORTHWARD LATITUDE)
+    // ==========================================================================
+    function generateLootForTier(tier) {
+      const items = [];
+      if (tier === 1) {
+        // Tier 1 (South Outskirts): Pistols, MP5s, Water, Beans, Bandages
+        const gunRoll = Math.random();
+        if (gunRoll < 0.45) {
+          items.push(createWeaponInstance('mp5'));
+          items.push(createInventoryItem('ammo_9mm', 45));
+        } else if (gunRoll < 0.80) {
+          items.push(createWeaponInstance('m1911'));
+          items.push(createInventoryItem('ammo_45', 24));
+        } else {
+          items.push(createWeaponInstance('rem870'));
+          items.push(createInventoryItem('ammo_12g', 12));
+        }
+        items.push(createInventoryItem(Math.random() > 0.4 ? 'water' : 'soda', 1));
+        items.push(createInventoryItem('beans', 1));
+        if (Math.random() > 0.45) items.push(createInventoryItem('bandage', 1));
+      } else if (tier === 2) {
+        // Tier 2 (Dusty Towns): Shotguns, M16A1, MP5, Armor, Supplies
+        const gunRoll = Math.random();
+        if (gunRoll < 0.40) {
+          items.push(createWeaponInstance('m16a1'));
+          items.push(createInventoryItem('ammo_556', 60));
+        } else if (gunRoll < 0.78) {
+          items.push(createWeaponInstance('rem870'));
+          items.push(createInventoryItem('ammo_12g', 18));
+        } else {
+          items.push(createWeaponInstance('mp5'));
+          items.push(createInventoryItem('ammo_9mm', 60));
+        }
+        items.push(createInventoryItem('water', 1));
+        items.push(createInventoryItem(Math.random() > 0.5 ? 'beans' : 'mre', 1));
+        items.push(createInventoryItem('bandage', 2));
+        if (Math.random() > 0.55) items.push(createInventoryItem('vest', 1));
+      } else if (tier === 3) {
+        // Tier 3 (Industrial / Military Suburbs): AK-47, M24 Sniper, M16A1, RPG-7 chance
+        const gunRoll = Math.random();
+        if (gunRoll < 0.35) {
+          items.push(createWeaponInstance('ak47'));
+          items.push(createInventoryItem('ammo_762', 60));
+        } else if (gunRoll < 0.65) {
+          items.push(createWeaponInstance('m24'));
+          items.push(createInventoryItem('ammo_762', 20));
+        } else if (gunRoll < 0.85) {
+          items.push(createWeaponInstance('rpg7'));
+          items.push(createInventoryItem('ammo_rpg', 2));
+        } else {
+          items.push(createWeaponInstance('m16a1'));
+          items.push(createInventoryItem('ammo_556', 90));
+        }
+        items.push(createInventoryItem('water', 1));
+        items.push(createInventoryItem('mre', 1));
+        items.push(createInventoryItem('medkit', 1));
+        if (Math.random() > 0.4) items.push(createInventoryItem('vest', 1));
+      } else {
+        // Tier 4 (Giant Northern Raider City): M249 SAW, RPG-7, M24 Sniper, AK-47, Full Military Kits
+        const gunRoll = Math.random();
+        if (gunRoll < 0.30) {
+          items.push(createWeaponInstance('m249'));
+          items.push(createInventoryItem('ammo_556', 120));
+        } else if (gunRoll < 0.58) {
+          items.push(createWeaponInstance('rpg7'));
+          items.push(createInventoryItem('ammo_rpg', 3));
+        } else if (gunRoll < 0.80) {
+          items.push(createWeaponInstance('m24'));
+          items.push(createInventoryItem('ammo_762', 25));
+        } else {
+          items.push(createWeaponInstance('ak47'));
+          items.push(createInventoryItem('ammo_762', 90));
+        }
+        items.push(createInventoryItem('water', 2));
+        items.push(createInventoryItem('mre', 1));
+        items.push(createInventoryItem('medkit', 1));
+        items.push(createInventoryItem('vest', 1));
+      }
+      return items;
+    }
+
+    function spawnLootCrate(x, y, tierOverride = null) {
+      const tier = tierOverride || getZoneTierAtY(y).tier;
+      const names = {
+        1: 'TIER 1 SUPPLY CRATE',
+        2: 'TIER 2 TOWN CRATE',
+        3: 'TIER 3 MILITARY CRATE',
+        4: 'TIER 4 CITADEL VAULT CRATE'
+      };
+      lootCrates.push({
+        id: 'crate_' + nextUid(),
+        name: names[tier],
+        tier,
+        x,
+        y,
+        w: 44,
+        h: 44,
+        opened: false,
+        items: generateLootForTier(tier)
+      });
+    }
+
+    // ==========================================================================
+    // 7. WORLD GENERATION: SOUTH OUTPOSTS -> TOWNS -> GIANT NORTHERN CITY
+    // ==========================================================================
+    function rectsOverlap(a, b, pad = 60) {
+      return !(
+        a.x + a.w + pad < b.x ||
+        b.x + b.w + pad < a.x ||
+        a.y + a.h + pad < b.y ||
+        b.y + b.h + pad < a.y
+      );
+    }
+
+    function generateDesertWorld() {
+      walls = [];
+      houses = [];
+      lootCrates = [];
+      raiders = [];
+      backpacks = [];
+      droppedWeapons = [];
+      bullets = [];
+      rockets = [];
+      scorchMarks = [];
+      shellCasings = [];
+      thrownMags = [];
+      footprints = [];
+      particles = [];
+      floatingTexts = [];
+      bulletHoles = [];
+
+      const halfW = WORLD.halfW;
+      const halfH = WORLD.halfH;
+
+      // Indestructible Map Perimeter Retaining Walls (marked indestructible: true so RPG won't breach out of bounds)
+      walls.push({ x: -halfW, y: -halfH, w: WORLD.width, h: 48, type: 'concrete', indestructible: true });
+      walls.push({ x: -halfW, y: halfH - 48, w: WORLD.width, h: 48, type: 'concrete', indestructible: true });
+      walls.push({ x: -halfW, y: -halfH, w: 48, h: WORLD.height, type: 'concrete', indestructible: true });
+      walls.push({ x: halfW - 48, y: -halfH, w: 48, h: WORLD.height, type: 'concrete', indestructible: true });
+
+      const placedBounds = [
+        // Keep starter South spawn outpost plaza clear
+        { x: SPAWN_POS.x - 260, y: SPAWN_POS.y - 260, w: 520, h: 520 }
+      ];
+
+      // Starter Supply Crate right near the South Spawn Outpost
+      spawnLootCrate(SPAWN_POS.x + 115, SPAWN_POS.y - 85, 1);
+
+      // --- PART A: GIANT NORTHERN CITY (y from -4650 to -2250, x from -3400 to +3400) ---
+      // Structured on an 800x800 urban city block grid with asphalt roads between every block!
+      const roadW = 190;
+      const blockSize = 800;
+
+      for (let bx = -3200; bx < 3200; bx += blockSize) {
+        for (let by = -4600; by < -2200; by += blockSize) {
+          // Each city block has usable sidewalk space from (bx + roadW + 24) to (bx + blockSize - 24)
+          const blockInnerX = bx + roadW + 24;
+          const blockInnerY = by + roadW + 24;
+          const blockInnerW = blockSize - roadW - 48;
+          const blockInnerH = blockSize - roadW - 48;
+
+          if (blockInnerW < 280 || blockInnerH < 280) continue;
+
+          // Build 1 large Citadel Building or 2 Urban Buildings per city block
+          if ((Math.abs(bx + by) / blockSize) % 2 === 0) {
+            const bRect = { x: blockInnerX, y: blockInnerY, w: blockInnerW, h: blockInnerH };
+            placedBounds.push(bRect);
+            buildProceduralHouse(bRect.x, bRect.y, bRect.w, bRect.h, 'concrete', '#6e7580', 'city_citadel', 4);
+          } else {
+            const halfBW = Math.floor((blockInnerW - 36) / 2);
+            const b1 = { x: blockInnerX, y: blockInnerY, w: halfBW, h: blockInnerH };
+            const b2 = { x: blockInnerX + halfBW + 36, y: blockInnerY, w: halfBW, h: blockInnerH };
+            placedBounds.push(b1, b2);
+            buildProceduralHouse(b1.x, b1.y, b1.w, b1.h, 'concrete', '#787f8a', 'city_apt', 4);
+            buildProceduralHouse(b2.x, b2.y, b2.w, b2.h, 'metal', '#5d6470', 'city_armory', 4);
+          }
+
+          // Spawn 1-2 Elite Northern City Raiders patrolling the streets & buildings of each block
+          const cityRaiderCount = 1 + (Math.random() > 0.35 ? 1 : 0);
+          for (let cr = 0; cr < cityRaiderCount; cr++) {
+            const rx = bx + 95 + (Math.random() - 0.5) * 90;
+            const ry = by + 95 + (Math.random() - 0.5) * 90;
+            const cityWeapons = ['ak47', 'm249', 'm16a1', 'm24', 'rem870'];
+            const wPick = cityWeapons[Math.floor(Math.random() * cityWeapons.length)];
+            spawnRaiderAt(rx, ry, wPick, 4);
+          }
+        }
+      }
+
+      // --- PART B: SOUTH, SOUTH-CENTRAL & NORTH-CENTRAL DESERT HOUSES (y from -2050 to +4400) ---
+      const desertConfigs = [
+        { kind: 'adobe_house', w: 430, h: 330, wallType: 'concrete', floorColor: '#b59c78' },
+        { kind: 'timber_cabin', w: 370, h: 290, wallType: 'wood', floorColor: '#8c6239' },
+        { kind: 'steel_depot', w: 460, h: 310, wallType: 'metal', floorColor: '#6b7280' },
+        { kind: 'guard_bunker', w: 330, h: 270, wallType: 'concrete', floorColor: '#9ca3af' }
+      ];
+
+      let attempts = 0;
+      let desertHouseCount = 0;
+      while (desertHouseCount < 28 && attempts < 650) {
+        attempts++;
+        const cfg = desertConfigs[desertHouseCount % desertConfigs.length];
+        const margin = 220;
+        const hx = Math.round((-halfW + margin + Math.random() * (WORLD.width - cfg.w - margin * 2)) / 20) * 20;
+        const hy = Math.round((-2050 + Math.random() * (halfH - 260 - cfg.h - (-2050))) / 20) * 20;
+
+        const candidate = { x: hx, y: hy, w: cfg.w, h: cfg.h };
+        if (placedBounds.some(b => rectsOverlap(candidate, b, 130))) continue;
+
+        placedBounds.push(candidate);
+        desertHouseCount++;
+        const zoneTier = getZoneTierAtY(hy + cfg.h / 2).tier;
+        buildProceduralHouse(hx, hy, cfg.w, cfg.h, cfg.wallType, cfg.floorColor, cfg.kind, zoneTier);
+
+        // Spawn 1-2 Raiders guarding each desert house based on latitude tier
+        const guardCount = zoneTier >= 3 ? 2 : 1;
+        for (let g = 0; g < guardCount; g++) {
+          const tierWeapons = zoneTier === 1
+            ? ['m1911', 'mp5']
+            : zoneTier === 2
+              ? ['mp5', 'rem870', 'm16a1']
+              : ['m16a1', 'ak47', 'm24'];
+          const wPick = tierWeapons[Math.floor(Math.random() * tierWeapons.length)];
+          spawnRaiderAt(hx + cfg.w / 2 + (g === 0 ? -90 : 90), hy + cfg.h + 48, wPick, zoneTier);
+        }
+      }
+
+      // Scattered Exterior Desert & City Checkpoints / Cover Barricades
+      for (let i = 0; i < 42; i++) {
+        const bx = -halfW + 250 + Math.random() * (WORLD.width - 500);
+        const by = -halfH + 250 + Math.random() * (WORLD.height - 500);
+        const horiz = Math.random() > 0.5;
+        const bw = horiz ? 130 : 28;
+        const bh = horiz ? 28 : 130;
+        const rect = { x: bx, y: by, w: bw, h: bh };
+        if (!placedBounds.some(b => rectsOverlap(rect, b, 65))) {
+          placedBounds.push(rect);
+          walls.push({ x: bx, y: by, w: bw, h: bh, type: Math.random() > 0.4 ? 'concrete' : 'wood' });
+        }
+      }
+    }
+
+    function buildProceduralHouse(x, y, w, h, wallType, floorColor, kind, tier) {
+      const t = 22;
+      const doorW = 86;
+      const winW = 76;
+
+      houses.push({ x, y, w, h, floorColor, kind, tier });
+
+      const doorSide = Math.floor(Math.random() * 4);
+
+      // TOP WALL
+      if (doorSide === 0) {
+        const dStart = x + Math.floor((w - doorW) * 0.5);
+        walls.push({ x, y, w: dStart - x, h: t, type: wallType });
+        walls.push({ x: dStart + doorW, y, w: (x + w) - (dStart + doorW), h: t, type: wallType });
+      } else {
+        const wStart = x + Math.floor((w - winW) * 0.5);
+        walls.push({ x, y, w: wStart - x, h: t, type: wallType });
+        walls.push({ x: wStart, y: y + 4, w: winW, h: t - 8, type: 'glass' });
+        walls.push({ x: wStart + winW, y, w: (x + w) - (wStart + winW), h: t, type: wallType });
+      }
+
+      // BOTTOM WALL
+      if (doorSide === 1) {
+        const dStart = x + Math.floor((w - doorW) * 0.5);
+        walls.push({ x, y: y + h - t, w: dStart - x, h: t, type: wallType });
+        walls.push({ x: dStart + doorW, y: y + h - t, w: (x + w) - (dStart + doorW), h: t, type: wallType });
+      } else {
+        const wStart = x + Math.floor((w - winW) * 0.5);
+        walls.push({ x, y: y + h - t, w: wStart - x, h: t, type: wallType });
+        walls.push({ x: wStart, y: y + h - t + 4, w: winW, h: t - 8, type: 'glass' });
+        walls.push({ x: wStart + winW, y: y + h - t, w: (x + w) - (wStart + winW), h: t, type: wallType });
+      }
+
+      // LEFT WALL
+      if (doorSide === 2) {
+        const dStart = y + Math.floor((h - doorW) * 0.5);
+        walls.push({ x, y: y + t, w: t, h: dStart - (y + t), type: wallType });
+        walls.push({ x, y: dStart + doorW, w: t, h: (y + h - t) - (dStart + doorW), type: wallType });
+      } else {
+        const wStart = y + Math.floor((h - winW) * 0.5);
+        walls.push({ x, y: y + t, w: t, h: wStart - (y + t), type: wallType });
+        walls.push({ x: x + 4, y: wStart, w: t - 8, h: winW, type: 'glass' });
+        walls.push({ x, y: wStart + winW, w: t, h: (y + h - t) - (wStart + winW), type: wallType });
+      }
+
+      // RIGHT WALL
+      if (doorSide === 3) {
+        const dStart = y + Math.floor((h - doorW) * 0.5);
+        walls.push({ x: x + w - t, y: y + t, w: t, h: dStart - (y + t), type: wallType });
+        walls.push({ x: x + w - t, y: dStart + doorW, w: t, h: (y + h - t) - (dStart + doorW), type: wallType });
+      } else {
+        const wStart = y + Math.floor((h - winW) * 0.5);
+        walls.push({ x: x + w - t, y: y + t, w: t, h: wStart - (y + t), type: wallType });
+        walls.push({ x: x + w - t + 4, y: wStart, w: t - 8, h: winW, type: 'glass' });
+        walls.push({ x: x + w - t, y: wStart + winW, w: t, h: (y + h - t) - (wStart + winW), type: wallType });
+      }
+
+      // Interior Partition Wall with wide interior doorway
+      if (w >= 390) {
+        const partX = x + Math.floor(w * 0.54);
+        const gapY = y + Math.floor(h * 0.36);
+        walls.push({ x: partX, y: y + t, w: 16, h: gapY - (y + t), type: 'wood' });
+        walls.push({ x: partX, y: gapY + 80, w: 16, h: (y + h - t) - (gapY + 80), type: 'wood' });
+      }
+
+      // Place Interactive Loot Crate(s) inside the house!
+      spawnLootCrate(x + t + 22, y + t + 22, tier);
+      if (w >= 440 && h >= 440) {
+        // Large City Citadel buildings get a second high-tier vault crate in the back room
+        spawnLootCrate(x + w - t - 66, y + h - t - 66, tier);
+      }
+    }
+
+    // ==========================================================================
+    // 8. DROPPED WEAPON PHYSICS & EQUIPPING
+    // ==========================================================================
+    function dropWeaponToGround(weaponObj, originX, originY, throwAngle, throwSpeed = 240, isThrownAttack = false) {
+      if (!weaponObj) return;
+
+      weaponObj.isReloading = false;
+      weaponObj.reloadTimer = 0;
+      weaponObj.magDetached = false;
+      weaponObj.magInserted = true;
+      weaponObj.heldMagVisible = false;
+      weaponObj.equipTimer = 0;
+
+      const safeAngle = Number.isFinite(throwAngle) ? throwAngle : Math.random() * Math.PI * 2;
+      const speed = Math.max(130, throwSpeed);
+
+      droppedWeapons.push({
+        uid: weaponObj.uid,
+        weapon: weaponObj,
+        x: originX + Math.cos(safeAngle) * 26,
+        y: originY + Math.sin(safeAngle) * 26,
+        vx: Math.cos(safeAngle) * speed,
+        vy: Math.sin(safeAngle) * speed,
+        z: 16,
+        vz: isThrownAttack ? 115 : 95,
+        angle: safeAngle,
+        vAngle: (Math.random() > 0.5 ? 1 : -1) * (isThrownAttack ? 16 : 9.5),
+        bounces: 0,
+        isAttackProjectile: isThrownAttack,
+        hitTargets: new Set(),
+        pickupDelay: isThrownAttack ? 0.22 : 0.18
+      });
+    }
+
+    function equipSlot(slotIndex) {
+      if (slotIndex < 0 || slotIndex > 2) return;
+      if (player.activeSlot === slotIndex) return;
+
+      const prevW = getActiveWeapon();
+      if (prevW && prevW.isReloading) {
+        prevW.isReloading = false;
+        prevW.reloadTimer = 0;
+        prevW.magDetached = false;
+        prevW.magInserted = true;
+        prevW.heldMagVisible = false;
+      }
+
+      player.activeSlot = slotIndex;
+      const nextW = getActiveWeapon();
+      if (nextW) {
+        nextW.equipTimer = nextW.equipDuration;
+        sfx.playReloadStage('equip');
+      } else {
+        player.fistsEquipTimer = 0.18;
+        sfx.playReloadStage('equip');
+      }
+      updateHUD();
+    }
+
+    function throwActiveWeapon() {
+      const w = getActiveWeapon();
+      if (!w) return;
+
+      const slotIdx = player.activeSlot;
+      player.slots[slotIdx] = null;
+
+      sfx.playThrowWhoosh();
+      addScreenShake(2.0);
+      dropWeaponToGround(w, player.x, player.y, player.angle, 680, true);
+
+      if (player.slots[0]) equipSlot(0);
+      else if (player.slots[1]) equipSlot(1);
+      else equipSlot(2);
+
+      updateHUD();
+    }
+
+    function pickupDroppedWeapon(dropIndex) {
+      const dw = droppedWeapons[dropIndex];
+      if (!dw || dw.pickupDelay > 0) return;
+
+      const newWeapon = dw.weapon;
+      droppedWeapons.splice(dropIndex, 1);
+
+      let targetSlot = newWeapon.slotPref !== undefined ? newWeapon.slotPref : (newWeapon.id === 'm1911' ? 0 : 1);
+      if (player.slots[targetSlot] !== null) {
+        const emptySlot = player.slots.findIndex((s, idx) => idx < 2 && s === null);
+        if (emptySlot !== -1) {
+          targetSlot = emptySlot;
+        } else {
+          targetSlot = player.activeSlot < 2 ? player.activeSlot : targetSlot;
+          const oldWeapon = player.slots[targetSlot];
+          if (oldWeapon) {
+            const tossAngle = player.angle + Math.PI + (Math.random() - 0.5) * 0.6;
+            dropWeaponToGround(oldWeapon, player.x, player.y, tossAngle, 195, false);
+          }
+        }
+      }
+
+      player.slots[targetSlot] = newWeapon;
+      player.activeSlot = -1;
+      equipSlot(targetSlot);
+      if (isPZOpen) renderPZInventory();
+    }
+
+    // ==========================================================================
+    // 9. TACTICAL RAIDERS (TIER-SCALED ARMOR, WEAPONS & LOOT BACKPACKS)
+    // ==========================================================================
+    let raiderIdCounter = 1;
+
+    function spawnRaiderAt(x, y, preferredWeapon = null, tierOverride = null) {
+      let sx = x;
+      let sy = y;
+      for (const wall of walls) {
+        if (sx > wall.x - 28 && sx < wall.x + wall.w + 28 && sy > wall.y - 28 && sy < wall.y + wall.h + 28) {
+          sx = wall.x + wall.w + 42;
+        }
+      }
+
+      const tier = tierOverride || getZoneTierAtY(sy).tier;
+      const wepId = preferredWeapon || (tier >= 4 ? 'ak47' : tier >= 2 ? 'm16a1' : 'mp5');
+      const weapon = createWeaponInstance(wepId);
+
+      // Build lootable backpack matching Raider's weapon & latitude tier
+      const lootItems = [];
+      const ammoMap = {
+        m1911: 'ammo_45',
+        mp5: 'ammo_9mm',
+        rem870: 'ammo_12g',
+        m16a1: 'ammo_556',
+        ak47: 'ammo_762',
+        m24: 'ammo_762',
+        m249: 'ammo_556',
+        rpg7: 'ammo_rpg'
+      };
+      const ammoType = ammoMap[wepId] || 'ammo_556';
+      const ammoQty = wepId === 'rpg7' ? 2 : wepId === 'rem870' ? 12 : 45;
+      lootItems.push(createInventoryItem(ammoType, ammoQty));
+      lootItems.push(createInventoryItem(Math.random() > 0.45 ? 'water' : 'soda', 1));
+      lootItems.push(createInventoryItem(tier >= 3 ? 'mre' : 'beans', 1));
+      lootItems.push(createInventoryItem(tier >= 3 ? 'medkit' : 'bandage', 1));
+      if (tier >= 3 && Math.random() > 0.45) {
+        lootItems.push(createInventoryItem('vest', 1));
+      }
+
+      const vestColors = {
+        1: '#5c4938',
+        2: '#4b5335',
+        3: '#334155',
+        4: '#7f1d1d'
+      };
+
+      raiders.push({
+        id: raiderIdCounter++,
+        name: tier === 4 ? `CITADEL GUARD #${raiderIdCounter - 1}` : `RAIDER #${raiderIdCounter - 1}`,
+        tier,
+        x: sx,
+        y: sy,
+        vx: 0,
+        vy: 0,
+        radius: 24,
+        angle: Math.random() * Math.PI * 2,
+        hp: 85 + tier * 20,
+        maxHp: 85 + tier * 20,
+        hitFlash: 0,
+        skinColor: '#c89b6e',
+        vestColor: vestColors[tier] || '#4b5335',
+        outlineColor: '#1a1917',
+        handRadius: 8.5,
+        stepDistAccum: 0,
+        nextFootLeft: true,
+
+        weapon,
+        lootItems,
+
+        aiState: 'PATROL',
+        alertTimer: 0,
+        strafeDir: Math.random() > 0.5 ? 1 : -1,
+        strafeTimer: 1.0 + Math.random() * 1.5,
+        burstRemaining: 0,
+        burstCooldown: 0.4 + Math.random() * 0.5,
+        losCheckTimer: Math.random() * 0.15,
+        hasLOS: false,
+        lastKnownPlayerX: sx,
+        lastKnownPlayerY: sy,
+        coverTarget: null,
+        patrolTargetX: sx + (Math.random() - 0.5) * 320,
+        patrolTargetY: sy + (Math.random() - 0.5) * 320
+      });
+    }
+
+    function hasLineOfSight(x1, y1, x2, y2) {
+      for (const wall of walls) {
+        if (wall.type === 'glass') continue;
+        if (segmentIntersectsRect(x1, y1, x2, y2, wall)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function findCoverPointNear(rx, ry, threatX, threatY) {
+      let bestPoint = null;
+      let bestScore = Infinity;
+
+      for (const wall of walls) {
+        if (wall.w > 600 || wall.h > 600) continue;
+        const cx = wall.x + wall.w / 2;
+        const cy = wall.y + wall.h / 2;
+        const distToRaider = Math.hypot(cx - rx, cy - ry);
+        if (distToRaider > 420 || distToRaider < 30) continue;
+
+        const awayAngle = Math.atan2(cy - threatY, cx - threatX);
+        const px = cx + Math.cos(awayAngle) * (Math.max(wall.w, wall.h) * 0.5 + 34);
+        const py = cy + Math.sin(awayAngle) * (Math.max(wall.w, wall.h) * 0.5 + 34);
+
+        if (distToRaider < bestScore) {
+          bestScore = distToRaider;
+          bestPoint = { x: px, y: py };
+        }
+      }
+      return bestPoint;
+    }
+
+    function defeatRaider(raiderIndex) {
+      const r = raiders[raiderIndex];
+      raiders.splice(raiderIndex, 1);
+
+      const packItems = [];
+      const droppedWep = r.weapon;
+      droppedWep.isReloading = false;
+      droppedWep.reloadTimer = 0;
+      droppedWep.magDetached = false;
+      droppedWep.magInserted = true;
+      droppedWep.heldMagVisible = false;
+      packItems.push(droppedWep);
+
+      for (const itm of r.lootItems) {
+        packItems.push(itm);
+      }
+
+      backpacks.push({
+        id: 'pack_' + nextUid(),
+        name: `${r.name} PACK`,
+        x: r.x,
+        y: r.y,
+        angle: r.angle,
+        items: packItems
+      });
+
+      for (let k = 0; k < 12; k++) {
+        const ang = (Math.PI * 2 * k) / 12;
+        particles.push({
+          x: r.x,
+          y: r.y,
+          vx: Math.cos(ang) * (65 + Math.random() * 65),
+          vy: Math.sin(ang) * (65 + Math.random() * 65),
+          radius: 3.5,
+          color: '#d97706',
+          life: 0.38,
+          maxLife: 0.38
+        });
+      }
+
+      if (isPZOpen) renderPZInventory();
+    }
+
+    function alertNearbyRaiders(sourceX, sourceY, radius = 980) {
+      for (const r of raiders) {
+        const d = Math.hypot(r.x - sourceX, r.y - sourceY);
+        if (d <= radius) {
+          r.alertTimer = 7.5;
+          r.lastKnownPlayerX = sourceX;
+          r.lastKnownPlayerY = sourceY;
+          if (r.aiState === 'PATROL') r.aiState = 'COMBAT';
+        }
+      }
+    }
+
+    // ==========================================================================
+    // 10. WEAPON FIRING, RPG-7 WALL-BREACHING EXPLOSIONS & BALLISTICS
+    // ==========================================================================
+    function triggerReloadForEntity(entity, weapon) {
+      if (!weapon || weapon.isReloading) return;
+      if (weapon.ammo >= weapon.magSize) return;
+      if (entity === player && getReserveAmmoCount(weapon.caliber) <= 0) return;
+
+      weapon.isReloading = true;
+      weapon.reloadTimer = 0;
+      weapon.magDetached = false;
+      weapon.magInserted = true;
+      weapon.boltSlapped = false;
+      weapon.heldMagVisible = false;
+      if (entity === player) updateHUD();
+    }
+
+    function throwEmptyMagazine(entity, weapon) {
+      if (weapon.isRocket || weapon.id === 'rem870') return;
+      const cos = Math.cos(entity.angle);
+      const sin = Math.sin(entity.angle);
+      const magForward = weapon.id === 'm1911' ? 22 : 34;
+      const magSide = 4;
+
+      const startX = entity.x + cos * magForward - sin * magSide;
+      const startY = entity.y + sin * magForward + cos * magSide;
+
+      const throwAngle = entity.angle - Math.PI * 0.62 + (Math.random() - 0.5) * 0.35;
+      const throwSpeed = 190 + Math.random() * 60;
+
+      thrownMags.push({
+        weaponId: weapon.id,
+        x: startX,
+        y: startY,
+        vx: Math.cos(throwAngle) * throwSpeed + entity.vx * 0.25,
+        vy: Math.sin(throwAngle) * throwSpeed + entity.vy * 0.25,
+        z: 14,
+        vz: 95 + Math.random() * 35,
+        angle: entity.angle + Math.PI / 2,
+        vAngle: (Math.random() > 0.5 ? 1 : -1) * (11 + Math.random() * 6),
+        bounces: 0,
+        age: 0
+      });
+
+      if (thrownMags.length > 60) thrownMags.shift();
+    }
+
+    function ejectBrassCasing(entity, weapon) {
+      if (weapon.isRocket) return;
+      const cos = Math.cos(entity.angle);
+      const sin = Math.sin(entity.angle);
+      const startX = entity.x + cos * weapon.ejectForward - sin * weapon.ejectRight;
+      const startY = entity.y + sin * weapon.ejectForward + cos * weapon.ejectRight;
+
+      const ejectAngle = entity.angle + Math.PI * 0.55 + (Math.random() - 0.5) * 0.34;
+      const ejectSpeed = 135 + Math.random() * 60;
+
+      shellCasings.push({
+        caliber: weapon.caliber,
+        x: startX,
+        y: startY,
+        vx: Math.cos(ejectAngle) * ejectSpeed + entity.vx * 0.2,
+        vy: Math.sin(ejectAngle) * ejectSpeed + entity.vy * 0.2,
+        z: 14,
+        vz: 92 + Math.random() * 38,
+        angle: entity.angle + (Math.random() - 0.5) * 0.5,
+        vAngle: (Math.random() > 0.5 ? 1 : -1) * (20 + Math.random() * 14),
+        bounces: 0,
+        age: 0,
+        maxAge: 24
+      });
+
+      if (shellCasings.length > 220) shellCasings.shift();
+    }
+
+    /**
+     * RPG-7 PG-7V High-Explosive Detonation:
+     * - Shatters & breaches walls within blast radius (splitting long walls cleanly into two halves!)
+     * - Damages & knocks back Raiders and Player
+     * - Leaves blackened scorch craters and fiery shockwave particles
+     */
+    function detonateRocket(x, y, owner) {
+      const blastRadius = 155;
+      const distToCam = Math.hypot(x - camera.x, y - camera.y);
+      const atten = Math.max(0, 1 - distToCam / 1850);
+      sfx.playExplosion(atten);
+
+      if (atten > 0.1) {
+        addScreenShake(15 * atten);
+      }
+
+      alertNearbyRaiders(x, y, 1650);
+
+      // Leave persistent scorch mark on ground
+      scorchMarks.push({ x, y, radius: 52 + Math.random() * 18, age: 0, maxAge: 45 });
+      if (scorchMarks.length > 60) scorchMarks.shift();
+
+      // Fiery blast particles & debris chunks
+      for (let i = 0; i < 36; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 90 + Math.random() * 340;
+        const isCore = i < 16;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          radius: isCore ? (5 + Math.random() * 6) : (3 + Math.random() * 3.5),
+          color: isCore ? (i % 2 === 0 ? '#f97316' : '#facc15') : '#334155',
+          life: 0.35 + Math.random() * 0.30,
+          maxLife: 0.65
+        });
+      }
+
+      // DESTROY / BREACH WALLS IN BLAST RADIUS (splitting long walls so a clean doorway breach opens!)
+      const nextWalls = [];
+      const breachGap = 92;
+
+      for (const wall of walls) {
+        if (wall.indestructible) {
+          nextWalls.push(wall);
+          continue;
+        }
+
+        const closestX = Math.max(wall.x, Math.min(x, wall.x + wall.w));
+        const closestY = Math.max(wall.y, Math.min(y, wall.y + wall.h));
+        const dist = Math.hypot(x - closestX, y - closestY);
+
+        if (dist <= blastRadius * 0.72) {
+          // Wall segment was hit by the RPG blast!
+          spawnImpactParticles(closestX, closestY, Math.atan2(closestY - y, closestX - x), wall.type, false);
+
+          if (wall.w >= wall.h && wall.w > 130) {
+            // Horizontal wall: split into left and right remnants around the blast impact X
+            const cutStart = Math.max(wall.x, closestX - breachGap / 2);
+            const cutEnd = Math.min(wall.x + wall.w, closestX + breachGap / 2);
+            if (cutStart - wall.x >= 18) {
+              nextWalls.push({ x: wall.x, y: wall.y, w: cutStart - wall.x, h: wall.h, type: wall.type });
+            }
+            if ((wall.x + wall.w) - cutEnd >= 18) {
+              nextWalls.push({ x: cutEnd, y: wall.y, w: (wall.x + wall.w) - cutEnd, h: wall.h, type: wall.type });
+            }
+          } else if (wall.h > wall.w && wall.h > 130) {
+            // Vertical wall: split into top and bottom remnants around the blast impact Y
+            const cutStart = Math.max(wall.y, closestY - breachGap / 2);
+            const cutEnd = Math.min(wall.y + wall.h, closestY + breachGap / 2);
+            if (cutStart - wall.y >= 18) {
+              nextWalls.push({ x: wall.x, y: wall.y, w: wall.w, h: cutStart - wall.y, type: wall.type });
+            }
+            if ((wall.y + wall.h) - cutEnd >= 18) {
+              nextWalls.push({ x: wall.x, y: cutEnd, w: wall.w, h: (wall.y + wall.h) - cutEnd, type: wall.type });
+            }
+          }
+          // Short wall segments or crates inside blast radius are completely obliterated!
+        } else {
+          nextWalls.push(wall);
+        }
+      }
+      walls = nextWalls;
+
+      // Blast damage & knockback to Raiders
+      for (let ri = raiders.length - 1; ri >= 0; ri--) {
+        const r = raiders[ri];
+        const d = Math.hypot(r.x - x, r.y - y);
+        if (d <= blastRadius) {
+          const falloff = 1 - (d / blastRadius) * 0.65;
+          const dmg = Math.round(230 * falloff);
+          r.hp -= dmg;
+          r.hitFlash = 0.25;
+          const pushAng = Math.atan2(r.y - y, r.x - x);
+          r.vx += Math.cos(pushAng) * 420 * falloff;
+          r.vy += Math.sin(pushAng) * 420 * falloff;
+          spawnFloatingText(r.x, r.y, `${dmg} BLAST!`, '#f97316', 1.25);
+          if (r.hp <= 0) defeatRaider(ri);
+        }
+      }
+
+      // Blast damage & knockback to Player if too close
+      const dPlayer = Math.hypot(player.x - x, player.y - y);
+      if (dPlayer <= blastRadius) {
+        const falloff = 1 - (dPlayer / blastRadius) * 0.7;
+        let dmg = Math.round(95 * falloff);
+        if (player.armor > 0) {
+          const abs = Math.min(player.armor, dmg * 0.6);
+          player.armor -= abs;
+          dmg -= abs;
+        }
+        player.hp = Math.max(0, player.hp - dmg);
+        const pushAng = Math.atan2(player.y - y, player.x - x);
+        player.vx += Math.cos(pushAng) * 360 * falloff;
+        player.vy += Math.sin(pushAng) * 360 * falloff;
+        spawnFloatingText(player.x, player.y, `-${Math.round(dmg)}`, '#f87171', 1.15);
+        if (player.hp <= 0) respawnPlayerSouth();
+        updateHUD();
+      }
+    }
+
+    function fireEntityWeapon(entity, weapon, isPlayer = true) {
+      if (!weapon || weapon.isReloading || weapon.equipTimer > 0) return;
+      if (weapon.fireCooldown > 0) return;
+
+      if (weapon.ammo <= 0) {
+        if (isPlayer) {
+          sfx.playDryFire();
+          weapon.fireCooldown = 0.16;
+          triggerReloadForEntity(player, weapon);
+        } else {
+          triggerReloadForEntity(entity, weapon);
+        }
+        return;
+      }
+
+      weapon.ammo--;
+      weapon.fireCooldown = 60 / weapon.rpm;
+      weapon.recoilOffset = weapon.isRocket ? 11.5 : weapon.id === 'm1911' ? 5.5 : 7.5;
+      weapon.slideOffset = weapon.id === 'm1911' ? 11.5 : 0;
+      weapon.muzzleFlashTimer = 0.055;
+
+      const distToCamera = Math.hypot(entity.x - camera.x, entity.y - camera.y);
+      const atten = isPlayer ? 1.0 : Math.max(0, 1 - distToCamera / 1450);
+      sfx.playGunshot(weapon.id, atten);
+
+      if (isPlayer) {
+        addScreenShake(weapon.isRocket ? 5.2 : weapon.id === 'rem870' ? 4.2 : weapon.id === 'm1911' ? 2.0 : 2.7);
+        alertNearbyRaiders(player.x, player.y, 1150);
+      }
+
+      ejectBrassCasing(entity, weapon);
+
+      const cos = Math.cos(entity.angle);
+      const sin = Math.sin(entity.angle);
+      const muzzleX = entity.x + cos * weapon.barrelLength;
+      const muzzleY = entity.y + sin * weapon.barrelLength;
+
+      const moveSpeed = Math.hypot(entity.vx, entity.vy);
+      const moveRatio = Math.min(1.25, moveSpeed / (entity.speed || 260));
+      const movePenalty = moveRatio * weapon.moveSpreadMult;
+      const aiSpreadPenalty = isPlayer ? 0 : 0.045;
+      const totalSpread = weapon.baseSpread + weapon.bloom + movePenalty + aiSpreadPenalty;
+
+      weapon.bloom = Math.min(weapon.maxBloom, weapon.bloom + weapon.bloomPerShot);
+
+      if (weapon.isRocket) {
+        const shotAngle = entity.angle + (Math.random() - 0.5) * totalSpread;
+        rockets.push({
+          owner: isPlayer ? 'player' : `raider_${entity.id}`,
+          x: muzzleX,
+          y: muzzleY,
+          prevX: muzzleX,
+          prevY: muzzleY,
+          vx: Math.cos(shotAngle) * weapon.bulletSpeed,
+          vy: Math.sin(shotAngle) * weapon.bulletSpeed,
+          angle: shotAngle,
+          life: 1.85,
+          smokeTimer: 0
+        });
+        if (isPlayer) updateHUD();
+        return;
+      }
+
+      const pellets = weapon.pellets || 1;
+      for (let p = 0; p < pellets; p++) {
+        const shotAngle = entity.angle + (Math.random() - 0.5) * totalSpread;
+        bullets.push({
+          owner: isPlayer ? 'player' : `raider_${entity.id}`,
+          x: muzzleX,
+          y: muzzleY,
+          prevX: muzzleX,
+          prevY: muzzleY,
+          vx: Math.cos(shotAngle) * weapon.bulletSpeed,
+          vy: Math.sin(shotAngle) * weapon.bulletSpeed,
+          damage: weapon.baseDamage,
+          speed: weapon.bulletSpeed,
+          penetrations: 0,
+          hitWalls: new Set(),
+          hitEntities: new Set(),
+          life: weapon.id === 'rem870' ? 0.42 : 1.25,
+          tracerLength: weapon.id === 'm24' ? 85 : weapon.id === 'm1911' ? 38 : 58
+        });
+      }
+
+      if (isPlayer) updateHUD();
+    }
+
+    function updateEntityWeaponTimers(entity, weapon, dt, isPlayer = true) {
+      if (!weapon) return;
+      if (weapon.fireCooldown > 0) weapon.fireCooldown -= dt;
+      if (weapon.muzzleFlashTimer > 0) weapon.muzzleFlashTimer -= dt;
+      if (weapon.equipTimer > 0) weapon.equipTimer = Math.max(0, weapon.equipTimer - dt);
+      weapon.recoilOffset = Math.max(0, weapon.recoilOffset - dt * 42);
+      weapon.bloom = Math.max(0, weapon.bloom - dt * 0.14);
+
+      if (weapon.id === 'm1911') {
+        const lockOffset = (weapon.ammo === 0 && !weapon.isReloading) ? 8.5 : 0;
+        weapon.slideOffset += (lockOffset - weapon.slideOffset) * Math.min(1, dt * 36);
+      }
+
+      if (weapon.isReloading) {
+        weapon.reloadTimer += dt;
+        const p = weapon.reloadTimer / weapon.reloadDuration;
+
+        if (p >= 0.25 && !weapon.magDetached) {
+          weapon.magDetached = true;
+          weapon.magInserted = false;
+          if (isPlayer) sfx.playReloadStage('magOut');
+          throwEmptyMagazine(entity, weapon);
+        }
+        if (p >= 0.45 && p < 0.72) {
+          weapon.heldMagVisible = true;
+        }
+        if (p >= 0.72 && !weapon.magInserted) {
+          weapon.magInserted = true;
+          weapon.heldMagVisible = false;
+          if (isPlayer) sfx.playReloadStage('magIn');
+        }
+        if (p >= 0.88 && !weapon.boltSlapped) {
+          weapon.boltSlapped = true;
+          if (isPlayer) sfx.playReloadStage('boltRelease');
+          weapon.recoilOffset = 2.5;
+          weapon.slideOffset = 0;
+        }
+
+        if (weapon.reloadTimer >= weapon.reloadDuration) {
+          weapon.isReloading = false;
+          weapon.reloadTimer = 0;
+          weapon.magDetached = false;
+          weapon.magInserted = true;
+          weapon.heldMagVisible = false;
+
+          if (isPlayer) {
+            const needed = weapon.magSize - weapon.ammo;
+            const taken = consumeReserveAmmo(weapon.caliber, needed);
+            weapon.ammo += taken;
+            updateHUD();
+          } else {
+            weapon.ammo = weapon.magSize;
+          }
+        }
+      }
+    }
+
+    function respawnPlayerSouth() {
+      player.hp = 100;
+      player.hunger = 85;
+      player.thirst = 85;
+      player.stamina = 100;
+      player.x = SPAWN_POS.x;
+      player.y = SPAWN_POS.y;
+      spawnFloatingText(SPAWN_POS.x, SPAWN_POS.y - 35, 'RESPAWNED AT SOUTH OUTPOST', '#34d399', 1.2);
+    }
+
+    // ==========================================================================
+    // 11. COLLISION & BALLISTIC RAY HELPERS
+    // ==========================================================================
+    function segmentIntersectsRect(x1, y1, x2, y2, rect) {
+      let t0 = 0;
+      let t1 = 1;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+
+      const checks = [
+        [-dx, x1 - rect.x],
+        [dx, rect.x + rect.w - x1],
+        [-dy, y1 - rect.y],
+        [dy, rect.y + rect.h - y1]
+      ];
+
+      for (let i = 0; i < 4; i++) {
+        const p = checks[i][0];
+        const q = checks[i][1];
+        if (Math.abs(p) < 1e-8) {
+          if (q < 0) return null;
+        } else {
+          const r = q / p;
+          if (p < 0) {
+            if (r > t1) return null;
+            if (r > t0) t0 = r;
+          } else {
+            if (r < t0) return null;
+            if (r < t1) t1 = r;
+          }
+        }
+      }
+
+      return {
+        tEntry: t0,
+        tExit: t1,
+        entryX: x1 + dx * t0,
+        entryY: y1 + dy * t0,
+        exitX: x1 + dx * t1,
+        exitY: y1 + dy * t1
+      };
+    }
+
+    function segmentIntersectsCircle(x1, y1, x2, y2, cx, cy, r) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const fx = x1 - cx;
+      const fy = y1 - cy;
+      const a = dx * dx + dy * dy;
+      if (a < 1e-8) return null;
+      const b = 2 * (fx * dx + fy * dy);
+      const c = (fx * fx + fy * fy) - r * r;
+      let disc = b * b - 4 * a * c;
+      if (disc < 0) return null;
+      disc = Math.sqrt(disc);
+      const t1 = (-b - disc) / (2 * a);
+      const t2 = (-b + disc) / (2 * a);
+      if (t1 >= 0 && t1 <= 1) return { t: t1, x: x1 + dx * t1, y: y1 + dy * t1 };
+      if (t2 >= 0 && t2 <= 1) return { t: t2, x: x1 + dx * t2, y: y1 + dy * t2 };
+      return null;
+    }
+
+    function resolveCircleWalls(entity) {
+      for (const wall of walls) {
+        const closestX = Math.max(wall.x, Math.min(entity.x, wall.x + wall.w));
+        const closestY = Math.max(wall.y, Math.min(entity.y, wall.y + wall.h));
+        const dx = entity.x - closestX;
+        const dy = entity.y - closestY;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < entity.radius * entity.radius) {
+          const dist = Math.sqrt(distSq) || 0.001;
+          const overlap = entity.radius - dist;
+          entity.x += (dx / dist) * overlap;
+          entity.y += (dy / dist) * overlap;
+        }
+      }
+    }
+
+    function spawnImpactParticles(x, y, dirAngle, matType, isExit = false) {
+      const mat = MATERIALS[matType] || { particleColor: '#ef4444', sparkColor: '#fca5a5' };
+      const count = isExit ? 5 : 7;
+      const baseAngle = isExit ? dirAngle : dirAngle + Math.PI;
+      for (let i = 0; i < count; i++) {
+        const spread = (Math.random() - 0.5) * 1.4;
+        const speed = 70 + Math.random() * 170;
+        const isSpark = i % 2 === 0;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(baseAngle + spread) * speed,
+          vy: Math.sin(baseAngle + spread) * speed,
+          radius: isSpark ? 2.0 : 2.6 + Math.random() * 1.6,
+          color: isSpark ? mat.sparkColor : mat.particleColor,
+          life: 0.22 + Math.random() * 0.18,
+          maxLife: 0.40
+        });
+      }
+      if (particles.length > 320) particles.splice(0, particles.length - 320);
+    }
+
+    function spawnFloatingText(x, y, text, color = '#ffffff', scale = 1.0) {
+      floatingTexts.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y - 18,
+        vy: -52,
+        text,
+        color,
+        scale,
+        life: 0.78,
+        maxLife: 0.78
+      });
+    }
+
+    function recordFootstep(entity, dt) {
+      const spd = Math.hypot(entity.vx, entity.vy);
+      if (spd < 35) return;
+      entity.stepDistAccum += spd * dt;
+      if (entity.stepDistAccum >= 30) {
+        entity.stepDistAccum = 0;
+        const moveAngle = Math.atan2(entity.vy, entity.vx);
+        const sideOffset = entity.nextFootLeft ? -7 : 7;
+        entity.nextFootLeft = !entity.nextFootLeft;
+        footprints.push({
+          x: entity.x - Math.sin(moveAngle) * sideOffset,
+          y: entity.y + Math.cos(moveAngle) * sideOffset,
+          angle: moveAngle,
+          age: 0,
+          maxAge: 7.5
+        });
+        if (footprints.length > 240) footprints.shift();
+      }
+    }
+
+    // ==========================================================================
+    // 12. CONSUMABLES & QUICK-CONSUME HOTKEYS (H / J / K)
+    // ==========================================================================
+    function applyConsumableItem(item) {
+      if (!item) return false;
+      if (item.category === 'med') {
+        if (player.hp >= player.maxHp) return false;
+        player.hp = Math.min(player.maxHp, player.hp + item.heal);
+        player.stamina = Math.min(100, player.stamina + (item.stamina || 0));
+        spawnFloatingText(player.x, player.y, `+${item.heal} HP`, '#34d399', 1.1);
+      } else if (item.category === 'drink') {
+        player.thirst = Math.min(100, player.thirst + item.thirst);
+        player.hunger = Math.min(100, player.hunger + (item.hunger || 0));
+        player.hp = Math.min(player.maxHp, player.hp + (item.heal || 0));
+        player.stamina = Math.min(100, player.stamina + (item.stamina || 0));
+        spawnFloatingText(player.x, player.y, `+${item.thirst} THIRST`, '#38bdf8', 1.1);
+      } else if (item.category === 'food') {
+        player.hunger = Math.min(100, player.hunger + item.hunger);
+        player.thirst = Math.min(100, player.thirst + (item.thirst || 0));
+        player.hp = Math.min(player.maxHp, player.hp + (item.heal || 0));
+        player.stamina = Math.min(100, player.stamina + (item.stamina || 0));
+        spawnFloatingText(player.x, player.y, `+${item.hunger} HUNGER`, '#fb923c', 1.1);
+      } else if (item.category === 'gear') {
+        player.armor = Math.min(100, player.armor + item.armor);
+        spawnFloatingText(player.x, player.y, `+${item.armor} ARMOR`, '#60a5fa', 1.1);
+      } else {
+        return false;
+      }
+      sfx.playReloadStage('consume');
+      return true;
+    }
+
+    function quickConsumeCategory(category) {
+      const idx = player.inventory.findIndex(i => i.category === category);
+      if (idx === -1) {
+        const label = category === 'med' ? 'NO BANDAGES/MEDKITS' : category === 'drink' ? 'NO WATER/DRINKS' : 'NO FOOD RATIONS';
+        spawnFloatingText(player.x, player.y, label, '#94a3b8', 0.95);
+        return;
+      }
+      const item = player.inventory[idx];
+      if (applyConsumableItem(item)) {
+        item.count--;
+        if (item.count <= 0) player.inventory.splice(idx, 1);
+        updateHUD();
+        if (isPZOpen) renderPZInventory();
+      }
+    }
+
+    // ==========================================================================
+    // 13. MAIN SIMULATION UPDATE LOOP
+    // ==========================================================================
+    let nearestInteractable = null;
+    let vitalsUiTimer = 0;
+
+    function update(dt) {
+      const activeW = getActiveWeapon();
+
+      // --- 13.1 Thirst, Hunger & Stamina Survival Drain ---
+      const isSprinting = !isPZOpen && (input.keys['ShiftLeft'] || input.keys['ShiftRight']) && player.stamina > 5 && (Math.hypot(player.vx, player.vy) > 40);
+      const drainMult = isSprinting ? 1.85 : 1.0;
+
+      player.thirst = Math.max(0, player.thirst - dt * 0.42 * drainMult);
+      player.hunger = Math.max(0, player.hunger - dt * 0.28 * drainMult);
+
+      if (isSprinting) {
+        player.stamina = Math.max(0, player.stamina - dt * 22);
+      } else {
+        const regenRate = (player.thirst > 25 && player.hunger > 25) ? 16 : 7;
+        player.stamina = Math.min(100, player.stamina + dt * regenRate);
+      }
+
+      // Starvation / Dehydration HP drain when either hits 0%
+      if (player.thirst <= 0 || player.hunger <= 0) {
+        const starvRate = (player.thirst <= 0 ? 1.4 : 0) + (player.hunger <= 0 ? 1.1 : 0);
+        player.hp = Math.max(0, player.hp - dt * starvRate);
+        if (player.hp <= 0) respawnPlayerSouth();
+      }
+
+      // --- 13.2 Player Movement ---
+      let moveX = 0;
+      let moveY = 0;
+      if (!isPZOpen) {
+        if (input.keys['KeyW'] || input.keys['ArrowUp']) moveY -= 1;
+        if (input.keys['KeyS'] || input.keys['ArrowDown']) moveY += 1;
+        if (input.keys['KeyA'] || input.keys['ArrowLeft']) moveX -= 1;
+        if (input.keys['KeyD'] || input.keys['ArrowRight']) moveX += 1;
+        if (touchState.moveActive) {
+          moveX += touchState.moveVecX;
+          moveY += touchState.moveVecY;
+        }
+      }
+
+      const moveLen = Math.hypot(moveX, moveY);
+      if (moveLen > 0) {
+        moveX /= Math.max(1, moveLen);
+        moveY /= Math.max(1, moveLen);
+      }
+
+      const weightRatio = getPlayerTotalWeight() / player.maxCarryWeight;
+      const encumberMult = weightRatio > 1.0 ? 0.72 : 1.0;
+      const vitalSpeedMult = (player.thirst <= 0 || player.hunger <= 0) ? 0.78 : 1.0;
+      const sprintMult = isSprinting ? 1.38 : 1.0;
+
+      const finalSpeed = player.speed * encumberMult * vitalSpeedMult * sprintMult;
+      player.vx += (moveX * finalSpeed - player.vx) * Math.min(1, dt * 14);
+      player.vy += (moveY * finalSpeed - player.vy) * Math.min(1, dt * 14);
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+
+      resolveCircleWalls(player);
+      recordFootstep(player, dt);
+
+      // --- 13.3 Aiming & Firing ---
+      if (!isPZOpen) {
+        const worldMouseX = input.mouseX - width / 2 + camera.x;
+        const worldMouseY = input.mouseY - height / 2 + camera.y;
+        player.angle = Math.atan2(worldMouseY - player.y, worldMouseX - player.x);
+      }
+
+      if (player.fistsEquipTimer > 0) player.fistsEquipTimer = Math.max(0, player.fistsEquipTimer - dt);
+      if (player.punchTimer > 0) player.punchTimer = Math.max(0, player.punchTimer - dt);
+
+      for (let s = 0; s < 2; s++) {
+        if (player.slots[s]) {
+          updateEntityWeaponTimers(player, player.slots[s], dt, true);
+        }
+      }
+
+      if (!isPZOpen) {
+        if (activeW) {
+          if (!activeW.isReloading && activeW.equipTimer <= 0) {
+            if (activeW.fireMode === 'AUTO' && input.mouseDown) {
+              fireEntityWeapon(player, activeW, true);
+            } else if (activeW.fireMode === 'SEMI' && input.justPressed) {
+              fireEntityWeapon(player, activeW, true);
+            }
+          }
+        } else if (input.justPressed && player.punchTimer <= 0) {
+          player.punchTimer = 0.22;
+          player.punchSide *= -1;
+          sfx.playThrowWhoosh();
+          const reachX = player.x + Math.cos(player.angle) * 34;
+          const reachY = player.y + Math.sin(player.angle) * 34;
+          for (let ri = raiders.length - 1; ri >= 0; ri--) {
+            const r = raiders[ri];
+            if (Math.hypot(r.x - reachX, r.y - reachY) <= r.radius + 18) {
+              r.hp -= 24;
+              r.hitFlash = 0.14;
+              spawnFloatingText(r.x, r.y, '24', '#ffffff', 1.0);
+              if (r.hp <= 0) defeatRaider(ri);
+            }
+          }
+        }
+      }
+      input.justPressed = false;
+
+      // --- 13.4 Smarter Tactical Raiders AI (Culled & Optimized for Large Raider Counts) ---
+      for (let ri = raiders.length - 1; ri >= 0; ri--) {
+        const r = raiders[ri];
+        if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt);
+        updateEntityWeaponTimers(r, r.weapon, dt, false);
+
+        const dxP = player.x - r.x;
+        const dyP = player.y - r.y;
+        const distP = Math.hypot(dxP, dyP);
+
+        // Skip heavy AI calculations for Raiders far away (> 2100 units) for locked 60 FPS
+        if (distP > 2100) continue;
+
+        r.losCheckTimer -= dt;
+        if (r.losCheckTimer <= 0) {
+          r.losCheckTimer = 0.15 + Math.random() * 0.08;
+          r.hasLOS = distP < 880 && hasLineOfSight(r.x, r.y, player.x, player.y);
+          if (r.hasLOS) {
+            r.alertTimer = 7.5;
+            r.lastKnownPlayerX = player.x;
+            r.lastKnownPlayerY = player.y;
+          }
+        }
+
+        if (r.alertTimer > 0) r.alertTimer -= dt;
+
+        if (r.hasLOS || r.alertTimer > 0) {
+          if ((r.weapon.isReloading || r.hp < 42) && r.hasLOS) {
+            if (r.aiState !== 'SEEK_COVER') {
+              r.aiState = 'SEEK_COVER';
+              r.coverTarget = findCoverPointNear(r.x, r.y, player.x, player.y);
+            }
+          } else {
+            r.aiState = 'COMBAT';
+            r.coverTarget = null;
+          }
+        } else {
+          r.aiState = 'PATROL';
+        }
+
+        let desiredVx = 0;
+        let desiredVy = 0;
+        const raiderSpeed = 195 + r.tier * 8;
+
+        if (r.aiState === 'SEEK_COVER' && r.coverTarget) {
+          const cdx = r.coverTarget.x - r.x;
+          const cdy = r.coverTarget.y - r.y;
+          const cdist = Math.hypot(cdx, cdy);
+          if (cdist > 18) {
+            desiredVx = (cdx / cdist) * (raiderSpeed * 1.15);
+            desiredVy = (cdy / cdist) * (raiderSpeed * 1.15);
+          }
+          r.angle = Math.atan2(dyP, dxP);
+        } else if (r.aiState === 'COMBAT') {
+          const targetX = r.hasLOS ? player.x : r.lastKnownPlayerX;
+          const targetY = r.hasLOS ? player.y : r.lastKnownPlayerY;
+          const tdx = targetX - r.x;
+          const tdy = targetY - r.y;
+          const tdist = Math.hypot(tdx, tdy) || 1;
+          const aimAng = Math.atan2(tdy, tdx);
+
+          let diff = aimAng - r.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          r.angle += diff * Math.min(1, dt * 8.5);
+
+          r.strafeTimer -= dt;
+          if (r.strafeTimer <= 0) {
+            r.strafeTimer = 0.9 + Math.random() * 1.4;
+            r.strafeDir *= -1;
+          }
+
+          const idealRange = r.weapon.id === 'm24' ? 460 : r.weapon.id === 'rem870' ? 165 : 300;
+          let radialSpeed = 0;
+          if (!r.hasLOS || tdist > idealRange + 75) radialSpeed = raiderSpeed * 0.95;
+          else if (tdist < idealRange - 65) radialSpeed = -raiderSpeed * 0.75;
+
+          const strafeSpeed = r.hasLOS ? raiderSpeed * 0.72 * r.strafeDir : 0;
+          desiredVx = Math.cos(aimAng) * radialSpeed - Math.sin(aimAng) * strafeSpeed;
+          desiredVy = Math.sin(aimAng) * radialSpeed + Math.cos(aimAng) * strafeSpeed;
+
+          if (r.hasLOS && Math.abs(diff) < 0.28 && !r.weapon.isReloading) {
+            if (r.weapon.ammo <= 0) {
+              triggerReloadForEntity(r, r.weapon);
+            } else if (r.burstRemaining > 0) {
+              if (r.weapon.fireCooldown <= 0) {
+                fireEntityWeapon(r, r.weapon, false);
+                r.burstRemaining--;
+                if (r.burstRemaining <= 0) {
+                  r.burstCooldown = 0.45 + Math.random() * 0.45;
+                }
+              }
+            } else {
+              r.burstCooldown -= dt;
+              if (r.burstCooldown <= 0) {
+                r.burstRemaining = r.weapon.fireMode === 'AUTO' ? (3 + Math.floor(Math.random() * 4)) : 1;
+              }
+            }
+          }
+        } else {
+          const pdx = r.patrolTargetX - r.x;
+          const pdy = r.patrolTargetY - r.y;
+          const pdist = Math.hypot(pdx, pdy);
+          if (pdist < 35) {
+            r.patrolTargetX = Math.max(-WORLD.halfW + 200, Math.min(WORLD.halfW - 200, r.x + (Math.random() - 0.5) * 480));
+            r.patrolTargetY = Math.max(-WORLD.halfH + 200, Math.min(WORLD.halfH - 200, r.y + (Math.random() - 0.5) * 480));
+          } else {
+            desiredVx = (pdx / pdist) * 95;
+            desiredVy = (pdy / pdist) * 95;
+            r.angle = Math.atan2(pdy, pdx);
+          }
+        }
+
+        r.vx += (desiredVx - r.vx) * Math.min(1, dt * 9);
+        r.vy += (desiredVy - r.vy) * Math.min(1, dt * 9);
+        r.x += r.vx * dt;
+        r.y += r.vy * dt;
+
+        resolveCircleWalls(r);
+        recordFootstep(r, dt);
+      }
+
+      // --- 13.5 RPG-7 Rocket Flight & Wall-Breaching Detonation ---
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const rk = rockets[i];
+        rk.life -= dt;
+        if (rk.life <= 0) {
+          detonateRocket(rk.x, rk.y, rk.owner);
+          rockets.splice(i, 1);
+          continue;
+        }
+
+        rk.prevX = rk.x;
+        rk.prevY = rk.y;
+        const nextX = rk.x + rk.vx * dt;
+        const nextY = rk.y + rk.vy * dt;
+
+        // Exhaust smoke trail particles
+        rk.smokeTimer -= dt;
+        if (rk.smokeTimer <= 0) {
+          rk.smokeTimer = 0.015;
+          particles.push({
+            x: rk.x - Math.cos(rk.angle) * 14,
+            y: rk.y - Math.sin(rk.angle) * 14,
+            vx: (Math.random() - 0.5) * 35,
+            vy: (Math.random() - 0.5) * 35,
+            radius: 4.5 + Math.random() * 3,
+            color: 'rgba(226, 232, 240, 0.78)',
+            life: 0.35,
+            maxLife: 0.35
+          });
+        }
+
+        let impactPos = null;
+
+        for (const wall of walls) {
+          const hit = segmentIntersectsRect(rk.prevX, rk.prevY, nextX, nextY, wall);
+          if (hit) {
+            impactPos = { x: hit.entryX, y: hit.entryY };
+            break;
+          }
+        }
+
+        if (!impactPos) {
+          for (const r of raiders) {
+            if (rk.owner === `raider_${r.id}`) continue;
+            const hit = segmentIntersectsCircle(rk.prevX, rk.prevY, nextX, nextY, r.x, r.y, r.radius + 6);
+            if (hit) {
+              impactPos = { x: hit.x, y: hit.y };
+              break;
+            }
+          }
+        }
+
+        if (!impactPos && rk.owner !== 'player') {
+          const hit = segmentIntersectsCircle(rk.prevX, rk.prevY, nextX, nextY, player.x, player.y, player.radius + 6);
+          if (hit) impactPos = { x: hit.x, y: hit.y };
+        }
+
+        if (impactPos) {
+          detonateRocket(impactPos.x, impactPos.y, rk.owner);
+          rockets.splice(i, 1);
+        } else {
+          rk.x = nextX;
+          rk.y = nextY;
+        }
+      }
+
+      // --- 13.6 Dropped & Thrown Weapons Physics ---
+      for (let i = droppedWeapons.length - 1; i >= 0; i--) {
+        const dw = droppedWeapons[i];
+        if (dw.pickupDelay > 0) dw.pickupDelay = Math.max(0, dw.pickupDelay - dt);
+
+        if (dw.z > 0 || Math.hypot(dw.vx, dw.vy) > 1 || Math.abs(dw.vz) > 1) {
+          const prevX = dw.x;
+          const prevY = dw.y;
+          dw.x += dw.vx * dt;
+          dw.y += dw.vy * dt;
+          dw.angle += dw.vAngle * dt;
+          dw.vz -= 460 * dt;
+          dw.z += dw.vz * dt;
+
+          for (const wall of walls) {
+            if (dw.x > wall.x - 12 && dw.x < wall.x + wall.w + 12 && dw.y > wall.y - 12 && dw.y < wall.y + wall.h + 12) {
+              dw.x = prevX;
+              dw.y = prevY;
+              dw.vx = -dw.vx * 0.45;
+              dw.vy = -dw.vy * 0.45;
+              dw.isAttackProjectile = false;
+              break;
+            }
+          }
+
+          if (dw.isAttackProjectile && Math.hypot(dw.vx, dw.vy) > 160) {
+            for (let ri = raiders.length - 1; ri >= 0; ri--) {
+              const r = raiders[ri];
+              if (dw.hitTargets.has(r.id)) continue;
+              if (Math.hypot(r.x - dw.x, r.y - dw.y) <= r.radius + 16) {
+                dw.hitTargets.add(r.id);
+                r.hp -= dw.weapon.throwDamage;
+                r.hitFlash = 0.22;
+                r.vx += dw.vx * 0.35;
+                r.vy += dw.vy * 0.35;
+                sfx.playImpact('metal');
+                spawnImpactParticles(r.x, r.y, Math.atan2(dw.vy, dw.vx), 'metal', false);
+                spawnFloatingText(r.x, r.y, `${dw.weapon.throwDamage} STUN!`, '#f59e0b', 1.15);
+
+                dw.vx = -dw.vx * 0.32;
+                dw.vy = -dw.vy * 0.32;
+                dw.vz = 75;
+                dw.isAttackProjectile = false;
+
+                if (r.hp <= 0) defeatRaider(ri);
+                break;
+              }
+            }
+          }
+
+          if (dw.z <= 0) {
+            dw.z = 0;
+            if (dw.bounces < 2 && Math.abs(dw.vz) > 26) {
+              dw.vz = -dw.vz * 0.36;
+              dw.vx *= 0.54;
+              dw.vy *= 0.54;
+              dw.vAngle *= 0.48;
+              dw.bounces++;
+              sfx.playImpact('metal');
+            } else {
+              dw.vz = 0;
+              dw.vx *= Math.pow(0.04, dt);
+              dw.vy *= Math.pow(0.04, dt);
+              dw.vAngle *= Math.pow(0.02, dt);
+              dw.isAttackProjectile = false;
+              if (Math.hypot(dw.vx, dw.vy) < 4) {
+                dw.vx = 0;
+                dw.vy = 0;
+                dw.vAngle = 0;
+              }
+            }
+          }
+        }
+      }
+
+      // --- 13.7 Bullet Simulation & Multi-Material Wallbanging ---
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.life -= dt;
+        if (b.life <= 0) {
+          bullets.splice(i, 1);
+          continue;
+        }
+
+        b.prevX = b.x;
+        b.prevY = b.y;
+        const nextX = b.x + b.vx * dt;
+        const nextY = b.y + b.vy * dt;
+
+        const events = [];
+
+        for (let wi = 0; wi < walls.length; wi++) {
+          if (b.hitWalls.has(wi)) continue;
+          const wall = walls[wi];
+          const hit = segmentIntersectsRect(b.prevX, b.prevY, nextX, nextY, wall);
+          if (hit) events.push({ kind: 'wall', t: hit.tEntry, index: wi, obj: wall, hit });
+        }
+
+        for (let ri = 0; ri < raiders.length; ri++) {
+          const r = raiders[ri];
+          if (b.owner === `raider_${r.id}` || b.hitEntities.has(`r_${r.id}`)) continue;
+          const hit = segmentIntersectsCircle(b.prevX, b.prevY, nextX, nextY, r.x, r.y, r.radius);
+          if (hit) events.push({ kind: 'raider', t: hit.t, index: ri, obj: r, hit });
+        }
+
+        if (b.owner !== 'player' && !b.hitEntities.has('player')) {
+          const hit = segmentIntersectsCircle(b.prevX, b.prevY, nextX, nextY, player.x, player.y, player.radius);
+          if (hit) events.push({ kind: 'player', t: hit.t, obj: player, hit });
+        }
+
+        events.sort((a, bEv) => a.t - bEv.t);
+
+        let bulletStopped = false;
+        let finalX = nextX;
+        let finalY = nextY;
+
+        for (const ev of events) {
+          const dirAngle = Math.atan2(b.vy, b.vx);
+
+          if (ev.kind === 'wall') {
+            const wall = ev.obj;
+            const mat = MATERIALS[wall.type];
+            b.hitWalls.add(ev.index);
+
+            spawnImpactParticles(ev.hit.entryX, ev.hit.entryY, dirAngle, wall.type, false);
+            if (Math.hypot(ev.hit.entryX - camera.x, ev.hit.entryY - camera.y) < 1100) {
+              sfx.playImpact(wall.type);
+            }
+
+            bulletHoles.push({
+              x: ev.hit.entryX,
+              y: ev.hit.entryY,
+              color: wall.type === 'glass' ? 'rgba(224,242,254,0.85)' : 'rgba(20,20,20,0.75)',
+              r: wall.type === 'glass' ? 4.2 : 2.6
+            });
+            if (bulletHoles.length > 220) bulletHoles.shift();
+
+            if (mat.penetrationFactor <= 0 || b.penetrations >= 3) {
+              finalX = ev.hit.entryX;
+              finalY = ev.hit.entryY;
+              bulletStopped = true;
+              break;
+            } else {
+              b.penetrations++;
+              b.damage *= mat.penetrationFactor;
+              b.speed *= (0.65 + 0.35 * mat.penetrationFactor);
+              const deflected = dirAngle + (Math.random() - 0.5) * mat.deflection;
+              b.vx = Math.cos(deflected) * b.speed;
+              b.vy = Math.sin(deflected) * b.speed;
+              spawnImpactParticles(ev.hit.exitX, ev.hit.exitY, deflected, wall.type, true);
+            }
+          } else if (ev.kind === 'raider') {
+            const r = ev.obj;
+            b.hitEntities.add(`r_${r.id}`);
+            r.hp -= b.damage;
+            r.hitFlash = 0.14;
+            r.alertTimer = 8.0;
+            r.lastKnownPlayerX = player.x;
+            r.lastKnownPlayerY = player.y;
+
+            sfx.playImpact('wood');
+            spawnImpactParticles(ev.hit.x, ev.hit.y, dirAngle, 'wood', false);
+            spawnFloatingText(r.x, r.y, `${Math.max(1, Math.round(b.damage))}`, b.penetrations > 0 ? '#fbbf24' : '#ffffff', 1.05);
+
+            if (r.hp <= 0) {
+              const liveIdx = raiders.indexOf(r);
+              if (liveIdx !== -1) defeatRaider(liveIdx);
+            }
+
+            b.damage *= 0.42;
+            if (b.damage < 6) {
+              finalX = ev.hit.x;
+              finalY = ev.hit.y;
+              bulletStopped = true;
+              break;
+            }
+          } else if (ev.kind === 'player') {
+            b.hitEntities.add('player');
+            let incomingDmg = b.damage * 0.50;
+            if (player.armor > 0) {
+              const absorbed = Math.min(player.armor, incomingDmg * 0.65);
+              player.armor -= absorbed;
+              incomingDmg -= absorbed;
+            }
+            player.hp = Math.max(0, player.hp - incomingDmg);
+            addScreenShake(3.2);
+            spawnFloatingText(player.x, player.y, `-${Math.max(1, Math.round(incomingDmg))}`, '#f87171', 1.1);
+
+            if (player.hp <= 0) respawnPlayerSouth();
+            updateHUD();
+
+            finalX = ev.hit.x;
+            finalY = ev.hit.y;
+            bulletStopped = true;
+            break;
+          }
+        }
+
+        b.x = finalX;
+        b.y = finalY;
+        if (bulletStopped) bullets.splice(i, 1);
+      }
+
+      // --- 13.8 Casings, Thrown Mags, Footsteps & Particles ---
+      for (let i = shellCasings.length - 1; i >= 0; i--) {
+        const c = shellCasings[i];
+        c.age += dt;
+        if (c.age >= c.maxAge) {
+          shellCasings.splice(i, 1);
+          continue;
+        }
+        if (c.z > 0 || c.vz !== 0) {
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          c.angle += c.vAngle * dt;
+          c.vz -= 490 * dt;
+          c.z += c.vz * dt;
+          if (c.z <= 0) {
+            c.z = 0;
+            if (c.bounces < 3 && Math.abs(c.vz) > 28) {
+              c.vz = -c.vz * 0.44;
+              c.vx *= 0.56;
+              c.vy *= 0.56;
+              c.vAngle *= 0.52;
+              if (c.bounces === 0 && Math.hypot(c.x - camera.x, c.y - camera.y) < 700) sfx.playShellClink();
+              c.bounces++;
+            } else {
+              c.vz = 0; c.vx = 0; c.vy = 0; c.vAngle = 0;
+            }
+          }
+        }
+      }
+
+      for (const m of thrownMags) {
+        m.age += dt;
+        if (m.z > 0 || m.vz !== 0) {
+          m.x += m.vx * dt;
+          m.y += m.vy * dt;
+          m.angle += m.vAngle * dt;
+          m.vz -= 420 * dt;
+          m.z += m.vz * dt;
+          if (m.z <= 0) {
+            m.z = 0;
+            if (m.bounces < 2 && Math.abs(m.vz) > 30) {
+              m.vz = -m.vz * 0.35;
+              m.vx *= 0.48;
+              m.vy *= 0.48;
+              m.vAngle *= 0.4;
+              m.bounces++;
+            } else {
+              m.vz = 0; m.vx = 0; m.vy = 0; m.vAngle = 0;
+            }
+          }
+        }
+      }
+
+      for (let i = footprints.length - 1; i >= 0; i--) {
+        footprints[i].age += dt;
+        if (footprints[i].age >= footprints[i].maxAge) footprints.splice(i, 1);
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt;
+        if (pt.life <= 0) { particles.splice(i, 1); continue; }
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.92;
+        pt.vy *= 0.92;
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.life -= dt;
+        if (ft.life <= 0) { floatingTexts.splice(i, 1); continue; }
+        ft.y += ft.vy * dt;
+        ft.vy *= 0.94;
+      }
+
+      // --- 13.9 Proximity Detection for Loot Crates, Backpacks & Dropped Weapons ---
+      nearestInteractable = null;
+      let bestDist = 72;
+
+      for (let ci = 0; ci < lootCrates.length; ci++) {
+        const crate = lootCrates[ci];
+        const d = Math.hypot((crate.x + crate.w / 2) - player.x, (crate.y + crate.h / 2) - player.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestInteractable = { kind: 'crate', index: ci, obj: crate };
+        }
+      }
+
+      for (let bi = 0; bi < backpacks.length; bi++) {
+        const d = Math.hypot(backpacks[bi].x - player.x, backpacks[bi].y - player.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestInteractable = { kind: 'backpack', index: bi, obj: backpacks[bi] };
+        }
+      }
+
+      for (let di = 0; di < droppedWeapons.length; di++) {
+        const dw = droppedWeapons[di];
+        if (dw.pickupDelay > 0) continue;
+        const d = Math.hypot(dw.x - player.x, dw.y - player.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestInteractable = { kind: 'weapon', index: di, obj: dw };
+        }
+      }
+
+      const promptEl = document.getElementById('pickupPrompt');
+      if (nearestInteractable && !isPZOpen) {
+        promptEl.style.opacity = '1';
+        if (nearestInteractable.kind === 'crate') {
+          document.getElementById('pickupPromptText').textContent = `[E] OPEN ${nearestInteractable.obj.name} (${nearestInteractable.obj.items.length})`;
+        } else if (nearestInteractable.kind === 'backpack') {
+          document.getElementById('pickupPromptText').textContent = `[E] LOOT ${nearestInteractable.obj.name} (${nearestInteractable.obj.items.length})`;
+        } else {
+          document.getElementById('pickupPromptText').textContent = `[E] EQUIP ${nearestInteractable.obj.weapon.name}`;
+        }
+      } else {
+        promptEl.style.opacity = '0';
+      }
+
+      // --- 13.10 Smooth Camera Follow ---
+      const lookAheadX = isPZOpen ? 0 : Math.cos(player.angle) * 52;
+      const lookAheadY = isPZOpen ? 0 : Math.sin(player.angle) * 52;
+      camera.x += ((player.x + lookAheadX) - camera.x) * Math.min(1, dt * 9);
+      camera.y += ((player.y + lookAheadY) - camera.y) * Math.min(1, dt * 9);
+
+      if (camera.shakeIntensity > 0) {
+        camera.shakeX = (Math.random() - 0.5) * camera.shakeIntensity * 2;
+        camera.shakeY = (Math.random() - 0.5) * camera.shakeIntensity * 2;
+        camera.shakeIntensity = Math.max(0, camera.shakeIntensity - dt * 28);
+      } else {
+        camera.shakeX = 0;
+        camera.shakeY = 0;
+      }
+
+      vitalsUiTimer += dt;
+      if (vitalsUiTimer >= 0.15) {
+        vitalsUiTimer = 0;
+        updateVitalsAndZoneHUD();
+      }
+      updateDynamicHUD();
+    }
+
+    // ==========================================================================
+    // 14. VIEWPORT-CULLED RENDERING ENGINE (ZERO SHADOWS, CRATES, RPG & GUNS)
+    // ==========================================================================
+    function isInView(x, y, margin = 120) {
+      return (
+        x >= camera.x - width / 2 - margin &&
+        x <= camera.x + width / 2 + margin &&
+        y >= camera.y - height / 2 - margin &&
+        y <= camera.y + height / 2 + margin
+      );
+    }
+
+    function drawWorldFloorAndHouses() {
+      ctx.fillStyle = '#c49d63';
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.save();
+      ctx.translate(width / 2 - camera.x + camera.shakeX, height / 2 - camera.y + camera.shakeY);
+
+      // Render only visible 800x800 offscreen terrain chunks
+      const cs = WORLD.chunkSize;
+      const minCx = Math.max(-5, Math.floor((camera.x - width / 2 - cs) / cs));
+      const maxCx = Math.min(4, Math.floor((camera.x + width / 2 + cs) / cs));
+      const minCy = Math.max(-6, Math.floor((camera.y - height / 2 - cs) / cs));
+      const maxCy = Math.min(5, Math.floor((camera.y + height / 2 + cs) / cs));
+
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        for (let cy = minCy; cy <= maxCy; cy++) {
+          const chunk = getTerrainChunk(cx, cy);
+          ctx.drawImage(chunk.canvas, chunk.x, chunk.y);
+        }
+      }
+
+      // Northern City Border Gate Line & Ground Stencil (at y = -2200)
+      if (isInView(0, WORLD.cityStartY, 1600)) {
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-WORLD.halfW, WORLD.cityStartY - 6, WORLD.width, 12);
+        ctx.font = '900 26px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#181b20';
+        ctx.textAlign = 'center';
+        ctx.fillText('▲ ENTERING NORTHERN RAIDER CITY — TIER 4 HIGH-VALUE LOOT ZONE ▲', 0, WORLD.cityStartY - 22);
+      }
+
+      // RPG Scorch Craters
+      for (const sm of scorchMarks) {
+        if (!isInView(sm.x, sm.y, 120)) continue;
+        ctx.fillStyle = 'rgba(20, 18, 16, 0.62)';
+        ctx.beginPath();
+        ctx.arc(sm.x, sm.y, sm.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Render House & City Building Interior Floors (Culled)
+      for (const h of houses) {
+        if (!isInView(h.x + h.w / 2, h.y + h.h / 2, Math.max(h.w, h.h))) continue;
+        ctx.fillStyle = h.floorColor;
+        ctx.fillRect(h.x, h.y, h.w, h.h);
+
+        ctx.strokeStyle = 'rgba(25, 18, 10, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let fy = h.y + 32; fy < h.y + h.h; fy += 32) {
+          ctx.moveTo(h.x, fy);
+          ctx.lineTo(h.x + h.w, fy);
+        }
+        ctx.stroke();
+      }
+    }
+
+    function drawPersistentGroundItems() {
+      // 1. Fading Sand Footstep Tracks
+      for (const fp of footprints) {
+        if (!isInView(fp.x, fp.y, 40)) continue;
+        const alpha = Math.max(0, 1 - fp.age / fp.maxAge) * 0.34;
+        ctx.save();
+        ctx.translate(fp.x, fp.y);
+        ctx.rotate(fp.angle);
+        ctx.fillStyle = `rgba(92, 66, 30, ${alpha})`;
+        ctx.fillRect(-5, -2.5, 10, 5);
+        ctx.restore();
+      }
+
+      // 2. Indoor Loot Crates (Tier 1 Wood -> Tier 2 Olive -> Tier 3 Navy -> Tier 4 Gold/Crimson Vault)
+      const crateStyles = {
+        1: { fill: '#8c5828', trim: '#45270d', strap: '#d97706' },
+        2: { fill: '#4d5d3b', trim: '#1f2916', strap: '#84cc16' },
+        3: { fill: '#334155', trim: '#0f172a', strap: '#38bdf8' },
+        4: { fill: '#7f1d1d', trim: '#1c0a0a', strap: '#f59e0b' }
+      };
+
+      for (const crate of lootCrates) {
+        if (!isInView(crate.x + crate.w / 2, crate.y + crate.h / 2, 80)) continue;
+        const st = crateStyles[crate.tier] || crateStyles[1];
+
+        ctx.fillStyle = st.fill;
+        ctx.strokeStyle = st.trim;
+        ctx.lineWidth = 2.8;
+        ctx.fillRect(crate.x, crate.y, crate.w, crate.h);
+        ctx.strokeRect(crate.x, crate.y, crate.w, crate.h);
+
+        // Reinforced Cross Slats & Latch
+        ctx.strokeStyle = st.trim;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(crate.x + 4, crate.y + 4);
+        ctx.lineTo(crate.x + crate.w - 4, crate.y + crate.h - 4);
+        ctx.stroke();
+
+        // Tier Color Badge Strip
+        ctx.fillStyle = crate.items.length > 0 ? st.strap : '#475569';
+        ctx.fillRect(crate.x + crate.w / 2 - 7, crate.y + crate.h / 2 - 7, 14, 14);
+        ctx.strokeRect(crate.x + crate.w / 2 - 7, crate.y + crate.h / 2 - 7, 14, 14);
+      }
+
+      // 3. Defeated Raider Tactical Backpacks
+      for (const bp of backpacks) {
+        if (!isInView(bp.x, bp.y, 80)) continue;
+        ctx.save();
+        ctx.translate(bp.x, bp.y);
+        ctx.rotate(bp.angle);
+
+        ctx.fillStyle = '#5c4d36';
+        ctx.strokeStyle = '#14120f';
+        ctx.lineWidth = 2.6;
+        ctx.fillRect(-17, -14, 34, 28);
+        ctx.strokeRect(-17, -14, 34, 28);
+
+        ctx.fillStyle = '#736145';
+        ctx.fillRect(-13, -10, 11, 20);
+        ctx.strokeRect(-13, -10, 11, 20);
+
+        ctx.fillRect(2, -10, 11, 9);
+        ctx.strokeRect(2, -10, 11, 9);
+        ctx.fillRect(2, 1, 11, 9);
+        ctx.strokeRect(2, 1, 11, 9);
+
+        ctx.fillStyle = '#1e1b18';
+        ctx.fillRect(-6, -14, 3, 28);
+        ctx.fillRect(6, -14, 3, 28);
+        ctx.restore();
+      }
+
+      // 4. Dropped & Thrown Weapons on the Ground
+      for (const dw of droppedWeapons) {
+        if (!isInView(dw.x, dw.y, 90)) continue;
+        ctx.save();
+        const scale = 1.05 + dw.z * 0.015;
+        ctx.translate(dw.x, dw.y - dw.z * 0.45);
+        ctx.rotate(dw.angle);
+        ctx.scale(scale, scale);
+        drawWeaponModel(dw.weapon, true);
+        ctx.restore();
+      }
+
+      // 5. Thrown Empty Magazines
+      for (const m of thrownMags) {
+        if (!isInView(m.x, m.y, 60)) continue;
+        ctx.save();
+        const scale = 1 + m.z * 0.015;
+        ctx.translate(m.x, m.y - m.z * 0.45);
+        ctx.rotate(m.angle);
+        ctx.scale(scale, scale);
+
+        const isPistol = m.weaponId === 'm1911';
+        const mw = isPistol ? 14 : 22;
+        const mh = isPistol ? 6.5 : 9.5;
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(-mw / 2, -mh / 2, mw, mh);
+        ctx.strokeRect(-mw / 2, -mh / 2, mw, mh);
+        ctx.restore();
+      }
+
+      // 6. Brass Shell Casings
+      for (const c of shellCasings) {
+        if (!isInView(c.x, c.y, 50)) continue;
+        ctx.save();
+        ctx.globalAlpha = c.age > c.maxAge - 3 ? Math.max(0, (c.maxAge - c.age) / 3) : 1;
+        const scale = 1 + c.z * 0.022;
+        ctx.translate(c.x, c.y - c.z * 0.45);
+        ctx.rotate(c.angle);
+        ctx.scale(scale, scale);
+
+        if (c.caliber === '12g') {
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(-4.5, -2.5, 7.5, 5.0);
+          ctx.fillStyle = '#eab308';
+          ctx.fillRect(-6.0, -2.6, 2.0, 5.2);
+        } else {
+          ctx.fillStyle = '#eab308';
+          ctx.fillRect(-3.8, -1.9, 7.6, 3.8);
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(-3.2, -1.2, 6.2, 1.0);
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawWalls() {
+      for (const wall of walls) {
+        if (!isInView(wall.x + wall.w / 2, wall.y + wall.h / 2, Math.max(wall.w, wall.h) + 60)) continue;
+        const mat = MATERIALS[wall.type];
+
+        ctx.fillStyle = mat.fill;
+        ctx.strokeStyle = mat.stroke;
+        ctx.lineWidth = 3;
+        ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+        ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+
+        if (wall.type === 'glass') {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          if (wall.h >= wall.w) {
+            for (let off = 14; off < wall.h - 10; off += 28) {
+              ctx.moveTo(wall.x + 3, wall.y + off);
+              ctx.lineTo(wall.x + wall.w - 3, wall.y + off + 10);
+            }
+          } else {
+            for (let off = 14; off < wall.w - 10; off += 28) {
+              ctx.moveTo(wall.x + off, wall.y + 3);
+              ctx.lineTo(wall.x + off + 10, wall.y + wall.h - 3);
+            }
+          }
+          ctx.stroke();
+        } else if (wall.type === 'wood') {
+          ctx.strokeStyle = 'rgba(42, 21, 6, 0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          if (wall.h >= wall.w) {
+            ctx.moveTo(wall.x + wall.w * 0.5, wall.y + 3);
+            ctx.lineTo(wall.x + wall.w * 0.5, wall.y + wall.h - 3);
+          } else {
+            ctx.moveTo(wall.x + 3, wall.y + wall.h * 0.5);
+            ctx.lineTo(wall.x + wall.w - 3, wall.y + wall.h * 0.5);
+          }
+          ctx.stroke();
+        }
+      }
+
+      for (const hole of bulletHoles) {
+        if (!isInView(hole.x, hole.y, 40)) continue;
+        ctx.fillStyle = hole.color;
+        ctx.beginPath();
+        ctx.arc(hole.x, hole.y, hole.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // ==========================================================================
+    // DISTINCT TOP-DOWN GUN MODELS FOR ALL 8 WEAPONS (INCLUDING RPG-7)
+    // ==========================================================================
+    function drawWeaponModel(weapon, isGroundModel = false) {
+      const id = weapon.id;
+      const recoil = isGroundModel ? 0 : weapon.recoilOffset;
+      const flash = isGroundModel ? 0 : weapon.muzzleFlashTimer;
+      const magIn = isGroundModel ? true : weapon.magInserted;
+
+      ctx.save();
+      if (!isGroundModel) ctx.translate(-recoil, 0);
+
+      if (id === 'm1911') {
+        const ox = isGroundModel ? -24 : 0;
+        const slide = isGroundModel ? 0 : weapon.slideOffset;
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.fillRect(ox + 16, -4.2, 26, 8.4);
+        ctx.strokeRect(ox + 16, -4.2, 26, 8.4);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(ox + 34, -2.2, 13, 4.4);
+
+        ctx.save();
+        ctx.translate(-slide, 0);
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#090b0d';
+        ctx.lineWidth = 2;
+        ctx.fillRect(ox + 17, -4.5, 29, 9.0);
+        ctx.strokeRect(ox + 17, -4.5, 29, 9.0);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(ox + 19, -1.6, 2.5, 3.2);
+        ctx.fillRect(ox + 42, -1.3, 2.8, 2.6);
+        ctx.restore();
+      } else if (id === 'mp5') {
+        const ox = isGroundModel ? -32 : 0;
+        if (magIn) {
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#090b0d';
+          ctx.lineWidth = 2;
+          ctx.fillRect(ox + 34, 3, 10, 11);
+          ctx.strokeRect(ox + 34, 3, 10, 11);
+        }
+        ctx.fillStyle = '#272c33';
+        ctx.strokeStyle = '#090b0d';
+        ctx.lineWidth = 2.2;
+        ctx.fillRect(ox + 4, -4.5, 48, 9.0);
+        ctx.strokeRect(ox + 4, -4.5, 48, 9.0);
+        ctx.fillStyle = '#111417';
+        ctx.fillRect(ox + 52, -2.4, 12, 4.8);
+        ctx.strokeRect(ox + 52, -2.4, 12, 4.8);
+      } else if (id === 'rem870') {
+        const ox = isGroundModel ? -40 : 0;
+        // Wood stock + pump forend + steel barrel
+        ctx.fillStyle = '#7c471e';
+        ctx.strokeStyle = '#1f1207';
+        ctx.lineWidth = 2.2;
+        ctx.fillRect(ox - 10, -4.2, 28, 8.4);
+        ctx.strokeRect(ox - 10, -4.2, 28, 8.4);
+        ctx.fillStyle = '#333940';
+        ctx.strokeStyle = '#0b0d0f';
+        ctx.fillRect(ox + 18, -4.4, 26, 8.8);
+        ctx.strokeRect(ox + 18, -4.4, 26, 8.8);
+        ctx.fillStyle = '#1e2226';
+        ctx.fillRect(ox + 44, -2.5, 34, 5.0);
+        ctx.strokeRect(ox + 44, -2.5, 34, 5.0);
+        // Wood Pump Handle
+        ctx.fillStyle = '#8f5222';
+        ctx.fillRect(ox + 48, -4.8, 17, 9.6);
+        ctx.strokeRect(ox + 48, -4.8, 17, 9.6);
+      } else if (id === 'ak47') {
+        const ox = isGroundModel ? -42 : 0;
+        if (magIn) {
+          ctx.fillStyle = '#9a5b25';
+          ctx.strokeStyle = '#1c1208';
+          ctx.lineWidth = 2;
+          ctx.fillRect(ox + 34, 3, 14, 12);
+          ctx.strokeRect(ox + 34, 3, 14, 12);
+        }
+        // Wood buttstock & handguard
+        ctx.fillStyle = '#854d1e';
+        ctx.strokeStyle = '#1c1208';
+        ctx.lineWidth = 2.2;
+        ctx.fillRect(ox - 10, -4.2, 26, 8.4);
+        ctx.strokeRect(ox - 10, -4.2, 26, 8.4);
+        ctx.fillStyle = '#2d3339';
+        ctx.strokeStyle = '#0c0e10';
+        ctx.fillRect(ox + 16, -4.8, 28, 9.6);
+        ctx.strokeRect(ox + 16, -4.8, 28, 9.6);
+        ctx.fillStyle = '#854d1e';
+        ctx.fillRect(ox + 44, -4.5, 18, 9.0);
+        ctx.strokeRect(ox + 44, -4.5, 18, 9.0);
+        ctx.fillStyle = '#1b1f23';
+        ctx.fillRect(ox + 62, -2.2, 18, 4.4);
+        ctx.strokeRect(ox + 62, -2.2, 18, 4.4);
+      } else if (id === 'm24') {
+        const ox = isGroundModel ? -46 : 0;
+        // Olive sniper chassis + long heavy barrel + tactical scope
+        ctx.fillStyle = '#3f4d36';
+        ctx.strokeStyle = '#11170e';
+        ctx.lineWidth = 2.2;
+        ctx.fillRect(ox - 12, -4.5, 68, 9.0);
+        ctx.strokeRect(ox - 12, -4.5, 68, 9.0);
+        ctx.fillStyle = '#1b1f23';
+        ctx.fillRect(ox + 56, -2.2, 38, 4.4);
+        ctx.strokeRect(ox + 56, -2.2, 38, 4.4);
+        // Sniper Optic Scope on top
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(ox + 20, -3.5, 28, 7.0);
+        ctx.strokeRect(ox + 20, -3.5, 28, 7.0);
+      } else if (id === 'm249') {
+        const ox = isGroundModel ? -44 : 0;
+        // Heavy Squad LMG + 100-round OD Green Ammo Box
+        if (magIn) {
+          ctx.fillStyle = '#4d5d3b';
+          ctx.strokeStyle = '#141a0e';
+          ctx.lineWidth = 2.2;
+          ctx.fillRect(ox + 30, 3.5, 18, 15);
+          ctx.strokeRect(ox + 30, 3.5, 18, 15);
+        }
+        ctx.fillStyle = '#252a30';
+        ctx.strokeStyle = '#090b0d';
+        ctx.lineWidth = 2.4;
+        ctx.fillRect(ox - 10, -5.5, 68, 11.0);
+        ctx.strokeRect(ox - 10, -5.5, 68, 11.0);
+        ctx.fillStyle = '#15181c';
+        ctx.fillRect(ox + 58, -2.8, 28, 5.6);
+        ctx.strokeRect(ox + 58, -2.8, 28, 5.6);
+      } else if (id === 'rpg7') {
+        const ox = isGroundModel ? -46 : 0;
+        // RPG-7 Launch Tube + Wood Heat Shield + Flared Exhaust Bell + PG-7V Warhead!
+        ctx.fillStyle = '#333b32';
+        ctx.strokeStyle = '#0f120e';
+        ctx.lineWidth = 2.4;
+        ctx.fillRect(ox - 16, -4.2, 92, 8.4);
+        ctx.strokeRect(ox - 16, -4.2, 92, 8.4);
+
+        // Rear Exhaust Venturi Cone
+        ctx.fillStyle = '#1f241e';
+        ctx.beginPath();
+        ctx.moveTo(ox - 16, -4.2);
+        ctx.lineTo(ox - 24, -7.2);
+        ctx.lineTo(ox - 24, 7.2);
+        ctx.lineTo(ox - 16, 4.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Wooden Central Heat Shield
+        ctx.fillStyle = '#8f5222';
+        ctx.fillRect(ox + 18, -5.2, 32, 10.4);
+        ctx.strokeRect(ox + 18, -5.2, 32, 10.4);
+
+        // Loaded PG-7V Anti-Tank / Wall-Breacher Warhead protruding from muzzle!
+        if (weapon.ammo > 0 || isGroundModel) {
+          ctx.fillStyle = '#4d5d3b';
+          ctx.strokeStyle = '#11140e';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(ox + 76, -3.5);
+          ctx.lineTo(ox + 86, -7.5);
+          ctx.lineTo(ox + 98, 0);
+          ctx.lineTo(ox + 86, 7.5);
+          ctx.lineTo(ox + 76, 3.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        // Default M16A1 Rifle
+        const ox = isGroundModel ? -42 : 0;
+        ctx.fillStyle = '#1f2428';
+        ctx.strokeStyle = '#0c0e10';
+        ctx.lineWidth = 2.2;
+        ctx.fillRect(ox - 10, -4.0, 28, 8.0);
+        ctx.strokeRect(ox - 10, -4.0, 28, 8.0);
+        if (magIn) {
+          ctx.fillStyle = '#3b444d';
+          ctx.fillRect(ox + 33, 2.8, 13, 10.5);
+          ctx.strokeRect(ox + 33, 2.8, 13, 10.5);
+        }
+        ctx.fillStyle = '#363d44';
+        ctx.fillRect(ox + 16, -4.8, 29, 9.6);
+        ctx.strokeRect(ox + 16, -4.8, 29, 9.6);
+        ctx.fillStyle = '#1b1f23';
+        ctx.fillRect(ox + 45, -4.5, 20, 9.0);
+        ctx.strokeRect(ox + 45, -4.5, 20, 9.0);
+        ctx.fillRect(ox + 65, -2.0, 18, 4.0);
+        ctx.strokeRect(ox + 65, -2.0, 18, 4.0);
+      }
+
+      if (flash > 0) {
+        const fx = (isGroundModel ? 0 : weapon.barrelLength);
+        ctx.save();
+        ctx.translate(fx, 0);
+        ctx.fillStyle = weapon.isRocket ? 'rgba(249, 115, 22, 0.92)' : 'rgba(251, 191, 36, 0.88)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(24, -8);
+        ctx.lineTo(14, 0);
+        ctx.lineTo(29, 0);
+        ctx.lineTo(14, 0);
+        ctx.lineTo(24, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawSurvivCharacter(entity, weapon, isPlayer = true) {
+      if (!isInView(entity.x, entity.y, 120)) return;
+      ctx.save();
+      ctx.translate(entity.x, entity.y);
+      ctx.rotate(entity.angle);
+
+      let rightHandX = 22;
+      let rightHandY = 8;
+      let leftHandX = 46;
+      let leftHandY = -5;
+      let gunPitch = 0;
+
+      if (!weapon) {
+        const punchExtend = isPlayer && player.punchTimer > 0 ? Math.sin((player.punchTimer / 0.22) * Math.PI) * 18 : 0;
+        rightHandX = 22 + (isPlayer && player.punchSide > 0 ? punchExtend : 0);
+        rightHandY = 13;
+        leftHandX = 22 + (isPlayer && player.punchSide < 0 ? punchExtend : 0);
+        leftHandY = -13;
+      } else if (weapon.id === 'm1911') {
+        const rec = weapon.recoilOffset;
+        rightHandX = 23 - rec * 0.8;
+        rightHandY = 3.5;
+        leftHandX = 22 - rec * 0.8;
+        leftHandY = -4.5;
+      } else {
+        const rec = weapon.recoilOffset;
+        rightHandX = 23 - rec * 0.85;
+        rightHandY = 8.5;
+        leftHandX = 48 - rec * 0.85;
+        leftHandY = -5.5;
+
+        if (weapon.equipTimer > 0) {
+          const ep = weapon.equipTimer / weapon.equipDuration;
+          gunPitch = ep * 0.75;
+          leftHandX -= ep * 16;
+          leftHandY += ep * 10;
+        } else if (weapon.isReloading) {
+          const p = weapon.reloadTimer / weapon.reloadDuration;
+          if (p < 0.45) {
+            const t = p / 0.45;
+            leftHandX = 48 - t * 24;
+            leftHandY = -5.5 - t * 14;
+            gunPitch = 0.16;
+          } else {
+            const t = (p - 0.45) / 0.55;
+            leftHandX = 24 + t * 24;
+            leftHandY = -19.5 + t * 14;
+            gunPitch = 0.08;
+          }
+        }
+      }
+
+      // 1. HANDS DRAWN STRICTLY BELOW BODY LAYER (Surviv.io style)
+      ctx.fillStyle = entity.skinColor;
+      ctx.strokeStyle = entity.outlineColor;
+      ctx.lineWidth = 3.2;
+
+      ctx.beginPath();
+      ctx.arc(rightHandX, rightHandY, entity.handRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(leftHandX, leftHandY, entity.handRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 2. WEAPON MODEL
+      if (weapon) {
+        ctx.save();
+        ctx.rotate(gunPitch);
+        drawWeaponModel(weapon, false);
+        ctx.restore();
+      }
+
+      // 3. CIRCULAR CHARACTER BODY ON TOP OF HANDS
+      ctx.fillStyle = (!isPlayer && entity.hitFlash > 0) ? '#ffffff' : entity.skinColor;
+      ctx.strokeStyle = entity.outlineColor;
+      ctx.lineWidth = 3.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, entity.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!isPlayer) {
+        ctx.fillStyle = entity.vestColor;
+        ctx.beginPath();
+        ctx.arc(0, 0, entity.radius - 5, Math.PI * 0.55, Math.PI * 1.45);
+        ctx.fill();
+      }
+
+      ctx.restore();
+
+      if (!isPlayer) {
+        const barW = 46;
+        const barH = 6;
+        ctx.fillStyle = 'rgba(12, 14, 16, 0.9)';
+        ctx.fillRect(entity.x - barW / 2, entity.y - entity.radius - 16, barW, barH);
+        const pct = Math.max(0, entity.hp / entity.maxHp);
+        ctx.fillStyle = pct > 0.5 ? '#ef4444' : '#f59e0b';
+        ctx.fillRect(entity.x - barW / 2 + 1, entity.y - entity.radius - 15, (barW - 2) * pct, barH - 2);
+      }
+    }
+
+    function drawProjectilesAndFX() {
+      // RPG-7 Flying Rockets
+      for (const rk of rockets) {
+        if (!isInView(rk.x, rk.y, 120)) continue;
+        ctx.save();
+        ctx.translate(rk.x, rk.y);
+        ctx.rotate(rk.angle);
+
+        // Rocket exhaust flame
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(-10, -4);
+        ctx.lineTo(-26 - Math.random() * 8, 0);
+        ctx.lineTo(-10, 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // PG-7V Warhead body
+        ctx.fillStyle = '#4d5d3b';
+        ctx.strokeStyle = '#0f120e';
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(-10, -3.5, 16, 7);
+        ctx.strokeRect(-10, -3.5, 16, 7);
+        ctx.beginPath();
+        ctx.moveTo(6, -5.5);
+        ctx.lineTo(16, 0);
+        ctx.lineTo(6, 5.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      for (const b of bullets) {
+        if (!isInView(b.x, b.y, 120)) continue;
+        const angle = Math.atan2(b.vy, b.vx);
+        const tailX = b.x - Math.cos(angle) * b.tracerLength;
+        const tailY = b.y - Math.sin(angle) * b.tracerLength;
+
+        const grad = ctx.createLinearGradient(tailX, tailY, b.x, b.y);
+        grad.addColorStop(0, 'rgba(253, 224, 71, 0)');
+        grad.addColorStop(0.6, b.penetrations > 0 ? 'rgba(251, 146, 60, 0.75)' : 'rgba(254, 240, 138, 0.70)');
+        grad.addColorStop(1, '#ffffff');
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = b.penetrations > 0 ? 2.5 : 3.2;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+
+      for (const pt of particles) {
+        if (!isInView(pt.x, pt.y, 60)) continue;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (const ft of floatingTexts) {
+        if (!isInView(ft.x, ft.y, 80)) continue;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+        ctx.font = `900 ${Math.round(14 * ft.scale)}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 3.2;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawRadar() {
+      const rw = radarCanvas.width;
+      const rh = radarCanvas.height;
+      radarCtx.fillStyle = '#181b1f';
+      radarCtx.fillRect(0, 0, rw, rh);
+
+      const scaleX = rw / WORLD.width;
+      const scaleY = rh / WORLD.height;
+      const cx = rw / 2;
+      const cy = rh / 2;
+
+      // Northern City Zone Tint on Radar
+      const cityBorderY = cy + WORLD.cityStartY * scaleY;
+      radarCtx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+      radarCtx.fillRect(0, 0, rw, cityBorderY);
+      radarCtx.fillStyle = '#f59e0b';
+      radarCtx.fillRect(0, cityBorderY, rw, 1.5);
+
+      // Houses & City Buildings on radar
+      radarCtx.fillStyle = '#5c5346';
+      for (const h of houses) {
+        radarCtx.fillRect(
+          cx + h.x * scaleX,
+          cy + h.y * scaleY,
+          Math.max(2, h.w * scaleX),
+          Math.max(2, h.h * scaleY)
+        );
+      }
+
+      // Unopened Loot Crates (cyan/gold dots)
+      radarCtx.fillStyle = '#38bdf8';
+      for (const c of lootCrates) {
+        if (c.items.length > 0) {
+          radarCtx.fillRect(cx + c.x * scaleX - 1, cy + c.y * scaleY - 1, 2, 2);
+        }
+      }
+
+      // Raiders on radar (red dots)
+      radarCtx.fillStyle = '#ef4444';
+      for (const r of raiders) {
+        radarCtx.fillRect(cx + r.x * scaleX - 1.5, cy + r.y * scaleY - 1.5, 3, 3);
+      }
+
+      // Player on radar (bright green)
+      radarCtx.fillStyle = '#00ff33';
+      radarCtx.fillRect(cx + player.x * scaleX - 2.5, cy + player.y * scaleY - 2.5, 5, 5);
+    }
+
+    function drawTacticalCrosshair() {
+      if (isPZOpen) return;
+      const mx = Math.round(input.mouseX);
+      const my = Math.round(input.mouseY);
+      const w = getActiveWeapon();
+
+      const moveSpeed = Math.hypot(player.vx, player.vy);
+      const moveSpread = (moveSpeed / player.speed) * (w ? w.moveSpreadMult * 210 : 12);
+      const gap = Math.round(6 + (w ? w.bloom * 165 + w.recoilOffset * 1.1 : 4) + moveSpread);
+      const len = 10;
+      const thickness = 2;
+      const outline = 1.5;
+
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'miter';
+
+      if (w && w.isReloading) {
+        const pct = Math.min(1, w.reloadTimer / w.reloadDuration);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#00ff33';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+        ctx.stroke();
+      }
+
+      const bars = [
+        { x1: 0, y1: -gap - len, x2: 0, y2: -gap },
+        { x1: 0, y1: gap, x2: 0, y2: gap + len },
+        { x1: -gap - len, y1: 0, x2: -gap, y2: 0 },
+        { x1: gap, y1: 0, x2: gap + len, y2: 0 }
+      ];
+
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = thickness + outline * 2;
+      for (const b of bars) {
+        ctx.beginPath();
+        ctx.moveTo(b.x1 + (b.x1 < 0 ? -outline : b.x1 > 0 ? outline : 0), b.y1 + (b.y1 < 0 ? -outline : b.y1 > 0 ? outline : 0));
+        ctx.lineTo(b.x2 + (b.x2 < 0 ? -outline : b.x2 > 0 ? outline : 0), b.y2 + (b.y2 < 0 ? -outline : b.y2 > 0 ? outline : 0));
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = w && w.isRocket ? '#f97316' : '#00ff33';
+      ctx.lineWidth = thickness;
+      for (const b of bars) {
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(-2, -2, 4, 4);
+      ctx.fillStyle = w && w.isRocket ? '#f97316' : '#00ff33';
+      ctx.fillRect(-1, -1, 2, 2);
+
+      ctx.restore();
+    }
+
+    function render() {
+      drawWorldFloorAndHouses();
+      drawPersistentGroundItems();
+      drawWalls();
+      for (const r of raiders) {
+        drawSurvivCharacter(r, r.weapon, false);
+      }
+      drawSurvivCharacter(player, getActiveWeapon(), true);
+      drawProjectilesAndFX();
+      drawRadar();
+      drawTacticalCrosshair();
+    }
+
+    // ==========================================================================
+    // 15. HUD & PROJECT ZOMBOID DUAL-PANE INVENTORY / CRATE / BACKPACK LOOT UI
+    // ==========================================================================
+    const PISTOL_SVG = `<svg class="w-10 h-5" viewBox="0 0 100 50" fill="currentColor"><path d="M18 14 L78 14 L78 24 L42 24 L36 44 L22 44 L28 24 L18 24 Z"/></svg>`;
+    const RIFLE_SVG = `<svg class="w-16 h-5" viewBox="0 0 180 48" fill="currentColor"><path d="M8 18 L44 16 L46 28 L10 32 L7 30 L7 19 Z M54 26 L63 26 L59 41 L50 40 Z M45 15 L88 15 L88 26 L45 26 Z M52 10 L82 10 L85 15 L49 15 Z M74 26 L86 26 L89 43 L77 44 Z M89 16 L132 18 L132 25 L89 26 Z M134 11 L139 11 L142 19 L133 19 Z M132 19 L170 19 L170 22.2 L132 22.2 Z"/></svg>`;
+    const RPG_SVG = `<svg class="w-16 h-5" viewBox="0 0 180 48" fill="currentColor"><path d="M4 16 L16 20 L145 20 L158 13 L176 24 L158 35 L145 28 L16 28 L4 32 Z"/></svg>`;
+
+    function updateHUD() {
+      const w = getActiveWeapon();
+      const ammoBox = document.getElementById('hudAmmoBox');
+      const modeBadge = document.getElementById('hudFireModeBadge');
+
+      if (w) {
+        ammoBox.style.opacity = '1';
+        modeBadge.style.opacity = '1';
+        document.getElementById('hudMagAmmo').textContent = w.ammo;
+        document.getElementById('hudMagAmmo').className = w.ammo <= Math.ceil(w.magSize * 0.25)
+          ? 'font-mono-tech text-3xl font-extrabold tracking-tight text-rose-400'
+          : 'font-mono-tech text-3xl font-extrabold tracking-tight text-white';
+        document.getElementById('hudReserveAmmo').textContent = getReserveAmmoCount(w.caliber);
+        document.getElementById('hudCaliberBadge').textContent = w.caliber;
+
+        if (w.fireModes.length > 1) {
+          document.getElementById('badgeAuto').textContent = 'AUTO';
+          document.getElementById('badgeSemi').textContent = 'SEMI';
+          const isAuto = w.fireMode === 'AUTO';
+          document.getElementById('badgeAuto').className = isAuto
+            ? 'px-1.5 py-0.5 text-[10px] font-mono-tech font-extrabold bg-amber-500 text-slate-950'
+            : 'px-1.5 py-0.5 text-[10px] font-mono-tech font-bold bg-white/10 text-slate-400';
+          document.getElementById('badgeSemi').className = !isAuto
+            ? 'px-1.5 py-0.5 text-[10px] font-mono-tech font-extrabold bg-amber-500 text-slate-950'
+            : 'px-1.5 py-0.5 text-[10px] font-mono-tech font-bold bg-white/10 text-slate-400';
+        } else {
+          document.getElementById('badgeAuto').textContent = w.isRocket ? 'HE-RPG' : 'SEMI';
+          document.getElementById('badgeAuto').className = 'px-1.5 py-0.5 text-[10px] font-mono-tech font-extrabold bg-amber-500 text-slate-950';
+          document.getElementById('badgeSemi').textContent = 'LOCK';
+          document.getElementById('badgeSemi').className = 'px-1.5 py-0.5 text-[10px] font-mono-tech font-bold bg-white/10 text-slate-400';
+        }
+      } else {
+        ammoBox.style.opacity = '0.35';
+        modeBadge.style.opacity = '0.35';
+        document.getElementById('hudMagAmmo').textContent = '--';
+        document.getElementById('hudReserveAmmo').textContent = '--';
+      }
+
+      document.getElementById('hudHealthBar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+      document.getElementById('hudHealthText').textContent = Math.ceil(player.hp);
+
+      const armorBadge = document.getElementById('hudArmorBadge');
+      if (player.armor > 0) {
+        armorBadge.classList.remove('hidden');
+        armorBadge.textContent = `ARMOR ${Math.round(player.armor)}`;
+      } else {
+        armorBadge.classList.add('hidden');
+      }
+
+      for (let i = 0; i < 3; i++) {
+        const card = document.getElementById(`slotCard${i}`);
+        const isActive = player.activeSlot === i;
+        card.className = isActive
+          ? 'suroi-slot-active px-2.5 py-1.5 flex items-center justify-between cursor-pointer'
+          : 'suroi-slot-inactive px-2.5 py-1.5 flex items-center justify-between cursor-pointer';
+
+        if (i < 2) {
+          const sw = player.slots[i];
+          document.getElementById(`slotName${i}`).textContent = sw ? sw.name : 'EMPTY';
+          document.getElementById(`slotSub${i}`).textContent = sw ? `${sw.ammo}/${sw.magSize} • ${sw.caliber}` : (i === 0 ? 'SIDEARM' : 'PRIMARY');
+          document.getElementById(`slotIcon${i}`).innerHTML = sw ? (sw.id === 'm1911' ? PISTOL_SVG : sw.isRocket ? RPG_SVG : RIFLE_SVG) : '';
+        }
+      }
+
+      updateVitalsAndZoneHUD();
+    }
+
+    function updateVitalsAndZoneHUD() {
+      // Hunger & Thirst Bars
+      document.getElementById('hudHungerBar').style.width = `${player.hunger}%`;
+      document.getElementById('hudHungerText').textContent = `${Math.ceil(player.hunger)}%`;
+      document.getElementById('hudThirstBar').style.width = `${player.thirst}%`;
+      document.getElementById('hudThirstText').textContent = `${Math.ceil(player.thirst)}%`;
+      document.getElementById('hudHealthBar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+      document.getElementById('hudHealthText').textContent = Math.ceil(player.hp);
+
+      // Survival Alert Status
+      const alertEl = document.getElementById('hudSurvivalAlert');
+      if (player.thirst <= 0 || player.hunger <= 0) {
+        alertEl.textContent = player.thirst <= 0 ? 'DEHYDRATED! (-HP)' : 'STARVING! (-HP)';
+        alertEl.className = 'text-[10px] font-mono-tech font-extrabold text-rose-400 uppercase';
+      } else if (player.thirst < 25 || player.hunger < 25) {
+        alertEl.textContent = player.thirst < 25 ? 'LOW THIRST [J]' : 'HUNGRY [K]';
+        alertEl.className = 'text-[10px] font-mono-tech font-extrabold text-amber-300 uppercase';
+      } else {
+        alertEl.textContent = 'VITALS NOMINAL';
+        alertEl.className = 'text-[10px] font-mono-tech font-bold text-slate-400 uppercase';
+      }
+
+      // Latitude Zone Tier & Distance to Northern City
+      const zone = getZoneTierAtY(player.y);
+      const zoneNameEl = document.getElementById('hudZoneName');
+      const zoneDotEl = document.getElementById('hudZoneDot');
+      zoneNameEl.textContent = zone.name;
+      zoneNameEl.className = `text-[11px] font-extrabold tracking-widest uppercase font-mono-tech ${zone.badgeClass}`;
+      zoneDotEl.className = `w-2.5 h-2.5 inline-block ${zone.dotClass}`;
+
+      const distNorth = Math.max(0, Math.round(player.y - WORLD.cityStartY));
+      document.getElementById('hudCompassText').textContent = distNorth > 0
+        ? `CITY: ${distNorth}m N`
+        : 'INSIDE NORTHERN CITY';
+    }
+
+    function updateDynamicHUD() {
+      const w = getActiveWeapon();
+      const banner = document.getElementById('reloadBanner');
+      if (w && w.isReloading) {
+        banner.style.opacity = '1';
+        const rem = Math.max(0, w.reloadDuration - w.reloadTimer).toFixed(1);
+        document.getElementById('reloadPhaseText').textContent = `RELOADING ${w.name}`;
+        document.getElementById('reloadTimerText').textContent = `${rem}s`;
+      } else {
+        banner.style.opacity = '0';
+      }
+      document.getElementById('hudStaminaBar').style.width = `${player.stamina}%`;
+      document.getElementById('hudRaiderCount').textContent = `RAIDERS: ${raiders.length}`;
+    }
+
+    function getNearbyContainers() {
+      const list = [];
+
+      // Nearby Indoor Loot Crates
+      for (const crate of lootCrates) {
+        const d = Math.hypot((crate.x + crate.w / 2) - player.x, (crate.y + crate.h / 2) - player.y);
+        if (d <= 98) {
+          list.push({
+            id: crate.id,
+            title: `${crate.name} (${crate.items.length})`,
+            kind: 'crate',
+            crate
+          });
+        }
+      }
+
+      // Nearby Raider Backpacks
+      for (const bp of backpacks) {
+        if (Math.hypot(bp.x - player.x, bp.y - player.y) <= 98) {
+          list.push({
+            id: bp.id,
+            title: `${bp.name} (${bp.items.length})`,
+            kind: 'backpack',
+            backpack: bp
+          });
+        }
+      }
+
+      // Vicinity Floor Dropped Weapons
+      const floorWeapons = droppedWeapons.filter(dw => Math.hypot(dw.x - player.x, dw.y - player.y) <= 98);
+      list.push({
+        id: 'floor',
+        title: `VICINITY FLOOR (${floorWeapons.length})`,
+        kind: 'floor',
+        floorWeapons
+      });
+
+      return list;
+    }
+
+    function togglePZInventory(forceState = null, preferredContainerId = null) {
+      isPZOpen = forceState !== null ? forceState : !isPZOpen;
+      const overlay = document.getElementById('pzInventoryOverlay');
+      if (isPZOpen) {
+        overlay.classList.remove('hidden');
+        document.body.style.cursor = 'default';
+        if (preferredContainerId) selectedLootContainerId = preferredContainerId;
+        renderPZInventory();
+      } else {
+        overlay.classList.add('hidden');
+        document.body.style.cursor = 'none';
+      }
+    }
+
+    function renderPZInventory() {
+      const totalWeight = getPlayerTotalWeight();
+      document.getElementById('pzWeightText').textContent = `${totalWeight.toFixed(1)} / ${player.maxCarryWeight.toFixed(1)} kg`;
+      document.getElementById('pzWeightBar').style.width = `${Math.min(100, (totalWeight / player.maxCarryWeight) * 100)}%`;
+
+      for (let s = 0; s < 2; s++) {
+        const sw = player.slots[s];
+        const label = document.getElementById(`pzEquipped${s}`);
+        const btn = document.getElementById(`btnUnequip${s}`);
+        if (sw) {
+          label.textContent = `${sw.name} (${sw.ammo}/${sw.magSize})`;
+          label.className = 'text-xs font-extrabold text-amber-300 truncate';
+          btn.style.display = 'inline-block';
+        } else {
+          label.textContent = 'EMPTY';
+          label.className = 'text-xs font-extrabold text-slate-500 truncate';
+          btn.style.display = 'none';
+        }
+      }
+
+      const pList = document.getElementById('pzPlayerList');
+      pList.innerHTML = '';
+
+      if (player.inventory.length === 0) {
+        pList.innerHTML = `<div class="p-4 text-center text-xs font-mono-tech text-slate-500">PACK IS EMPTY</div>`;
+      } else {
+        player.inventory.forEach((item, idx) => {
+          const row = document.createElement('div');
+          row.className = 'pz-row px-2.5 py-1.5 grid grid-cols-12 items-center text-xs font-mono-tech';
+
+          let detail = '';
+          let primaryAction = '';
+          if (item.category === 'weapon') {
+            detail = `${item.ammo}/${item.magSize} • ${item.weight}kg`;
+            primaryAction = `<button data-act="equip" data-idx="${idx}" class="px-1.5 py-0.5 bg-amber-600 hover:bg-amber-500 text-black font-black text-[10px] cursor-pointer">EQUIP</button>`;
+          } else if (item.category === 'med') {
+            detail = `x${item.count} • +${item.heal}HP`;
+            primaryAction = `<button data-act="use" data-idx="${idx}" class="px-1.5 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] cursor-pointer">HEAL</button>`;
+          } else if (item.category === 'drink') {
+            detail = `x${item.count} • +${item.thirst} H2O`;
+            primaryAction = `<button data-act="use" data-idx="${idx}" class="px-1.5 py-0.5 bg-sky-600 hover:bg-sky-500 text-white font-black text-[10px] cursor-pointer">DRINK</button>`;
+          } else if (item.category === 'food') {
+            detail = `x${item.count} • +${item.hunger} FOOD`;
+            primaryAction = `<button data-act="use" data-idx="${idx}" class="px-1.5 py-0.5 bg-orange-600 hover:bg-orange-500 text-white font-black text-[10px] cursor-pointer">EAT</button>`;
+          } else if (item.category === 'gear') {
+            detail = `+${item.armor} ARMOR`;
+            primaryAction = `<button data-act="use" data-idx="${idx}" class="px-1.5 py-0.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-[10px] cursor-pointer">WEAR</button>`;
+          } else {
+            detail = `x${item.count} rds`;
+          }
+
+          row.innerHTML = `
+            <span class="col-span-5 font-bold text-slate-100 truncate">${item.name}</span>
+            <span class="col-span-4 text-[10px] text-slate-300 truncate">${detail}</span>
+            <div class="col-span-3 flex items-center justify-end gap-1">
+              ${primaryAction}
+              <button data-act="drop" data-idx="${idx}" class="px-1.5 py-0.5 bg-slate-700 hover:bg-rose-600 text-white font-bold text-[10px] cursor-pointer">DROP</button>
+            </div>
+          `;
+          pList.appendChild(row);
+        });
+      }
+
+      const containers = getNearbyContainers();
+      if (!containers.some(c => c.id === selectedLootContainerId)) {
+        selectedLootContainerId = containers[0].id;
+      }
+
+      const activeContainer = containers.find(c => c.id === selectedLootContainerId) || containers[0];
+      document.getElementById('pzContainerTitle').textContent = activeContainer.title;
+
+      const tabsEl = document.getElementById('pzContainerTabs');
+      tabsEl.innerHTML = '';
+      for (const c of containers) {
+        const tab = document.createElement('button');
+        tab.className = c.id === activeContainer.id
+          ? 'px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-mono-tech font-extrabold border border-black cursor-pointer whitespace-nowrap'
+          : 'px-2 py-0.5 bg-slate-800 text-slate-300 text-[10px] font-mono-tech font-bold border border-black cursor-pointer whitespace-nowrap';
+        tab.textContent = c.title;
+        tab.onclick = () => {
+          selectedLootContainerId = c.id;
+          renderPZInventory();
+        };
+        tabsEl.appendChild(tab);
+      }
+
+      const lList = document.getElementById('pzLootList');
+      lList.innerHTML = '';
+
+      if (activeContainer.kind === 'floor') {
+        if (activeContainer.floorWeapons.length === 0) {
+          lList.innerHTML = `<div class="p-4 text-center text-xs font-mono-tech text-slate-500">NO ITEMS NEARBY</div>`;
+        } else {
+          activeContainer.floorWeapons.forEach(dw => {
+            const row = document.createElement('div');
+            row.className = 'pz-row px-2.5 py-1.5 grid grid-cols-12 items-center text-xs font-mono-tech';
+            row.innerHTML = `
+              <span class="col-span-6 font-bold text-amber-300 truncate">${dw.weapon.name}</span>
+              <span class="col-span-3 text-[11px] text-slate-400">${dw.weapon.ammo}/${dw.weapon.magSize}</span>
+              <div class="col-span-3 flex justify-end">
+                <button data-loot-floor="${dw.uid}" class="px-2 py-0.5 bg-emerald-700 hover:bg-emerald-600 text-white font-black text-[10px] cursor-pointer">&lt; TAKE</button>
+              </div>
+            `;
+            lList.appendChild(row);
+          });
+        }
+      } else {
+        const containerObj = activeContainer.kind === 'crate' ? activeContainer.crate : activeContainer.backpack;
+        if (containerObj.items.length === 0) {
+          lList.innerHTML = `<div class="p-4 text-center text-xs font-mono-tech text-slate-500">CONTAINER EMPTY</div>`;
+        } else {
+          containerObj.items.forEach((item, idx) => {
+            const detail = item.category === 'weapon' ? `${item.ammo}/${item.magSize}` : `x${item.count || 1}`;
+            const row = document.createElement('div');
+            row.className = 'pz-row px-2.5 py-1.5 grid grid-cols-12 items-center text-xs font-mono-tech';
+            row.innerHTML = `
+              <span class="col-span-6 font-bold ${item.category === 'weapon' ? 'text-amber-300' : 'text-slate-100'} truncate">${item.name}</span>
+              <span class="col-span-3 text-[11px] text-slate-400">${detail}</span>
+              <div class="col-span-3 flex justify-end">
+                <button data-loot-kind="${activeContainer.kind}" data-loot-id="${containerObj.id}" data-item-idx="${idx}" class="px-2 py-0.5 bg-emerald-700 hover:bg-emerald-600 text-white font-black text-[10px] cursor-pointer">&lt; TAKE</button>
+              </div>
+            `;
+            lList.appendChild(row);
+          });
+        }
+      }
+    }
+
+    function transferItemFromContainer(containerObj, isBackpack, itemIdx) {
+      const item = containerObj.items[itemIdx];
+      if (!item) return;
+      containerObj.items.splice(itemIdx, 1);
+
+      if (item.category === 'weapon') {
+        const prefSlot = item.slotPref !== undefined ? item.slotPref : (item.id === 'm1911' ? 0 : 1);
+        if (player.slots[prefSlot] === null) {
+          player.slots[prefSlot] = item;
+          player.activeSlot = -1;
+          equipSlot(prefSlot);
+        } else {
+          player.inventory.push(item);
+        }
+      } else {
+        addItemToPlayerInventory(item);
+      }
+
+      if (isBackpack && containerObj.items.length === 0) {
+        const bpPos = backpacks.indexOf(containerObj);
+        if (bpPos !== -1) backpacks.splice(bpPos, 1);
+      }
+      sfx.playReloadStage('equip');
+      updateHUD();
+    }
+
+    document.getElementById('pzPlayerList').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const act = btn.dataset.act;
+      const idx = parseInt(btn.dataset.idx, 10);
+      const item = player.inventory[idx];
+      if (!item) return;
+
+      if (act === 'equip' && item.category === 'weapon') {
+        player.inventory.splice(idx, 1);
+        const targetSlot = item.slotPref !== undefined ? item.slotPref : (item.id === 'm1911' ? 0 : 1);
+        if (player.slots[targetSlot]) {
+          player.inventory.push(player.slots[targetSlot]);
+        }
+        player.slots[targetSlot] = item;
+        player.activeSlot = -1;
+        equipSlot(targetSlot);
+      } else if (act === 'use') {
+        if (applyConsumableItem(item)) {
+          item.count--;
+          if (item.count <= 0) player.inventory.splice(idx, 1);
+          updateHUD();
+        }
+      } else if (act === 'drop') {
+        player.inventory.splice(idx, 1);
+        if (item.category === 'weapon') {
+          dropWeaponToGround(item, player.x, player.y, player.angle + (Math.random() - 0.5), 185, false);
+        } else {
+          let nearestBp = backpacks.find(b => Math.hypot(b.x - player.x, b.y - player.y) < 85);
+          if (!nearestBp) {
+            nearestBp = {
+              id: 'pack_' + nextUid(),
+              name: 'DROPPED POUCH',
+              x: player.x + Math.cos(player.angle) * 28,
+              y: player.y + Math.sin(player.angle) * 28,
+              angle: player.angle,
+              items: []
+            };
+            backpacks.push(nearestBp);
+          }
+          nearestBp.items.push(item);
+        }
+        sfx.playThrowWhoosh();
+        updateHUD();
+      }
+      renderPZInventory();
+    });
+
+    document.getElementById('pzLootList').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.lootFloor) {
+        const idx = droppedWeapons.findIndex(dw => dw.uid === btn.dataset.lootFloor);
+        if (idx !== -1) pickupDroppedWeapon(idx);
+        renderPZInventory();
+      } else if (btn.dataset.lootId) {
+        const kind = btn.dataset.lootKind;
+        const id = btn.dataset.lootId;
+        const idx = parseInt(btn.dataset.itemIdx, 10);
+        const containerObj = kind === 'crate'
+          ? lootCrates.find(c => c.id === id)
+          : backpacks.find(b => b.id === id);
+        if (containerObj) transferItemFromContainer(containerObj, kind === 'backpack', idx);
+        renderPZInventory();
+      }
+    });
+
+    document.getElementById('btnTakeAll').addEventListener('click', () => {
+      const containers = getNearbyContainers();
+      const activeC = containers.find(c => c.id === selectedLootContainerId) || containers[0];
+      if (!activeC) return;
+
+      if (activeC.kind === 'floor') {
+        for (const dw of [...activeC.floorWeapons]) {
+          const idx = droppedWeapons.indexOf(dw);
+          if (idx !== -1) pickupDroppedWeapon(idx);
+        }
+      } else {
+        const containerObj = activeC.kind === 'crate' ? activeC.crate : activeC.backpack;
+        while (containerObj.items.length > 0) {
+          transferItemFromContainer(containerObj, activeC.kind === 'backpack', 0);
+        }
+      }
+      renderPZInventory();
+    });
+
+    document.getElementById('btnUnequip0').addEventListener('click', () => {
+      if (player.slots[0]) {
+        player.inventory.push(player.slots[0]);
+        player.slots[0] = null;
+        if (player.activeSlot === 0) equipSlot(player.slots[1] ? 1 : 2);
+        updateHUD();
+        renderPZInventory();
+      }
+    });
+
+    document.getElementById('btnUnequip1').addEventListener('click', () => {
+      if (player.slots[1]) {
+        player.inventory.push(player.slots[1]);
+        player.slots[1] = null;
+        if (player.activeSlot === 1) equipSlot(player.slots[0] ? 0 : 2);
+        updateHUD();
+        renderPZInventory();
+      }
+    });
+
+    document.getElementById('btnClosePZ').addEventListener('click', () => togglePZInventory(false));
+
+    // ==========================================================================
+    // 16. INPUT LISTENERS (MOUSE, KEYBOARD & TOUCH)
+    // ==========================================================================
+    window.addEventListener('mousemove', (e) => {
+      input.mouseX = e.clientX;
+      input.mouseY = e.clientY;
+    });
+
+    window.addEventListener('mousedown', (e) => {
+      if (isPZOpen || e.target.closest('button')) return;
+      if (e.button === 0) {
+        sfx.init();
+        input.mouseDown = true;
+        input.justPressed = true;
+      } else if (e.button === 2) {
+        sfx.init();
+        throwActiveWeapon();
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) input.mouseDown = false;
+    });
+
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    window.addEventListener('wheel', (e) => {
+      if (isPZOpen) return;
+      const dir = e.deltaY > 0 ? 1 : -1;
+      equipSlot((player.activeSlot + dir + 3) % 3);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      input.keys[e.code] = true;
+
+      if (e.code === 'Tab' || e.code === 'KeyI') {
+        e.preventDefault();
+        togglePZInventory();
+        return;
+      }
+      if (e.code === 'Escape' && isPZOpen) {
+        togglePZInventory(false);
+        return;
+      }
+      if (isPZOpen) return;
+
+      if (e.code === 'Digit1') equipSlot(0);
+      if (e.code === 'Digit2') equipSlot(1);
+      if (e.code === 'Digit3') equipSlot(2);
+      if (e.code === 'KeyQ') equipSlot(player.activeSlot === 0 ? 1 : 0);
+
+      // Quick-consume hotkeys: [H] Bandage/Medkit, [J] Water/Drink, [K] Food Ration
+      if (e.code === 'KeyH') quickConsumeCategory('med');
+      if (e.code === 'KeyJ') quickConsumeCategory('drink');
+      if (e.code === 'KeyK') quickConsumeCategory('food');
+
+      if (e.code === 'KeyR') {
+        const w = getActiveWeapon();
+        if (w) triggerReloadForEntity(player, w);
+      }
+      if (e.code === 'KeyB') {
+        const w = getActiveWeapon();
+        if (w && w.fireModes.length > 1) {
+          w.fireMode = w.fireMode === 'AUTO' ? 'SEMI' : 'AUTO';
+          sfx.playReloadStage('boltRelease');
+          updateHUD();
+        }
+      }
+      if (e.code === 'KeyG') throwActiveWeapon();
+
+      if (e.code === 'KeyE') {
+        if (nearestInteractable) {
+          if (nearestInteractable.kind === 'crate' || nearestInteractable.kind === 'backpack') {
+            togglePZInventory(true, nearestInteractable.obj.id);
+          } else if (nearestInteractable.kind === 'weapon') {
+            pickupDroppedWeapon(nearestInteractable.index);
+          }
+        }
+      }
+
+      if (e.code === 'KeyN') {
+        const spawnAng = player.angle + (Math.random() - 0.5) * 0.9;
+        spawnRaiderAt(player.x + Math.cos(spawnAng) * 320, player.y + Math.sin(spawnAng) * 320);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      input.keys[e.code] = false;
+    });
+
+    document.getElementById('slotCard0').addEventListener('click', () => equipSlot(0));
+    document.getElementById('slotCard1').addEventListener('click', () => equipSlot(1));
+    document.getElementById('slotCard2').addEventListener('click', () => equipSlot(2));
+    document.getElementById('btnSpawnRaider').addEventListener('click', () => {
+      const spawnAng = player.angle + (Math.random() - 0.5) * 0.9;
+      spawnRaiderAt(player.x + Math.cos(spawnAng) * 320, player.y + Math.sin(spawnAng) * 320);
+    });
+
+    // Touch Joysticks & Buttons
+    const touchState = { moveActive: false, moveVecX: 0, moveVecY: 0 };
+    const touchMoveZone = document.getElementById('touchMoveZone');
+    const touchMoveKnob = document.getElementById('touchMoveKnob');
+
+    touchMoveZone.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      sfx.init();
+      touchState.moveActive = true;
+    }, { passive: false });
+
+    touchMoveZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (!touchState.moveActive) return;
+      const rect = touchMoveZone.getBoundingClientRect();
+      const t = e.touches[0];
+      const dx = t.clientX - (rect.left + rect.width / 2);
+      const dy = t.clientY - (rect.top + rect.height / 2);
+      const maxR = rect.width * 0.42;
+      const dist = Math.hypot(dx, dy);
+      const clamped = Math.min(dist, maxR);
+      const ang = Math.atan2(dy, dx);
+      touchState.moveVecX = (Math.cos(ang) * clamped) / maxR;
+      touchState.moveVecY = (Math.sin(ang) * clamped) / maxR;
+      touchMoveKnob.style.transform = `translate(${Math.cos(ang) * clamped}px, ${Math.sin(ang) * clamped}px)`;
+    }, { passive: false });
+
+    const resetTouchMove = () => {
+      touchState.moveActive = false;
+      touchState.moveVecX = 0;
+      touchState.moveVecY = 0;
+      touchMoveKnob.style.transform = 'translate(0px, 0px)';
+    };
+    touchMoveZone.addEventListener('touchend', resetTouchMove);
+    touchMoveZone.addEventListener('touchcancel', resetTouchMove);
+
+    document.getElementById('touchFireBtn').addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      sfx.init();
+      input.mouseDown = true;
+      input.justPressed = true;
+    }, { passive: false });
+    document.getElementById('touchFireBtn').addEventListener('touchend', () => {
+      input.mouseDown = false;
+    });
+    document.getElementById('touchReloadBtn').addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const w = getActiveWeapon();
+      if (w) triggerReloadForEntity(player, w);
+    }, { passive: false });
+    document.getElementById('touchLootBtn').addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (nearestInteractable && (nearestInteractable.kind === 'crate' || nearestInteractable.kind === 'backpack')) {
+        togglePZInventory(true, nearestInteractable.obj.id);
+      } else {
+        togglePZInventory();
+      }
+    }, { passive: false });
+
+    // ==========================================================================
+    // 17. INITIALIZE WORLD & START FIXED-STEP GAME LOOP
+    // ==========================================================================
+    let lastTimestamp = 0;
+    function gameLoop(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      update(dt);
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = function () {
+      generateDesertWorld();
+      updateHUD();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
